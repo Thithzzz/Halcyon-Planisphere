@@ -8,6 +8,7 @@
   const canvas = document.getElementById("gameCanvas");
   const ctx = canvas.getContext("2d");
   const hudModeEl = document.getElementById("hudMode");
+  const hudPortalsEl = document.getElementById("hudPortals");
   const hudLevelEl = document.getElementById("hudLevel");
 
   const gameState = {
@@ -18,7 +19,7 @@
     tideLevel: 0,
     levelIndex: 0,
     portalsOpened: 0,
-    totalPortals: 0,
+    totalPortals: 2,
     elapsedTime: 0,
   };
 
@@ -93,6 +94,8 @@
   const dustPuffs = [];
   const brineTrail = [];
   const splashParticles = [];
+  const skyPortals = [];
+  const starlightParticles = [];
   let rippleSpawnCooldown = 0;
   let dustSpawnCooldown = 0;
   let trailSpawnCooldown = 0;
@@ -695,7 +698,8 @@
         if (rig.lockProgress >= LOCK_DURATION) {
           rig.maskAngle = rig.targetAngle;
           rig.aligned = true;
-          cameraShake.intensity = Math.max(cameraShake.intensity, 4.2);
+          igniteSkyPortal(rig);
+          cameraShake.intensity = Math.max(cameraShake.intensity, 4.8);
           spawnSplash(rig.x, rig.y, 0, -1, 180);
         }
       } else {
@@ -704,10 +708,67 @@
     }
   }
 
+  function igniteSkyPortal(rig) {
+    gameState.portalsOpened += 1;
+    skyPortals.push({
+      x: rig.x,
+      y: rig.y,
+      radius: rig.radius * 0.85,
+      age: 0,
+      spin: 0,
+      name: rig.name,
+    });
+    for (let i = 0; i < 24; i++) {
+      const a = (i / 24) * Math.PI * 2;
+      const spd = 45 + Math.random() * 90;
+      starlightParticles.push({
+        x: rig.x + Math.cos(a) * 14,
+        y: rig.y + Math.sin(a) * 14,
+        vx: Math.cos(a) * spd * 0.55,
+        vy: -30 - Math.random() * 85,
+        size: 1.8 + Math.random() * 2.4,
+        life: 0,
+        maxLife: 0.9 + Math.random() * 0.7,
+        hue: i % 2 === 0 ? "gold" : "cyan",
+      });
+    }
+  }
+
+  function updateSkyPortals(dt) {
+    for (const portal of skyPortals) {
+      portal.age += dt;
+      portal.spin += dt * 1.8;
+      if (Math.random() < dt * 26) {
+        const angle = Math.random() * Math.PI * 2;
+        const dist = 6 + Math.random() * portal.radius * 0.85;
+        starlightParticles.push({
+          x: portal.x + Math.cos(angle) * dist,
+          y: portal.y + Math.sin(angle) * dist * 0.55,
+          vx: Math.cos(angle + 1.2) * 24,
+          vy: -36 - Math.random() * 54,
+          size: 1.4 + Math.random() * 2,
+          life: 0,
+          maxLife: 0.75 + Math.random() * 0.65,
+          hue: Math.random() < 0.55 ? "gold" : "violet",
+        });
+      }
+    }
+
+    for (let i = starlightParticles.length - 1; i >= 0; i--) {
+      const p = starlightParticles[i];
+      p.life += dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vx *= Math.exp(-1.5 * dt);
+      if (p.life >= p.maxLife) starlightParticles.splice(i, 1);
+    }
+  }
+
   function update(dt) {
     gameState.elapsedTime += dt;
     updatePlayer(dt);
     updateRigs(dt);
+    updateSkyPortals(dt);
 
     if (hudModeEl) {
       hudModeEl.textContent =
@@ -716,6 +777,9 @@
         "zero-friction",
         gameState.frictionMode === "zero"
       );
+    }
+    if (hudPortalsEl) {
+      hudPortalsEl.textContent = `${gameState.portalsOpened} / ${rigs.length}`;
     }
     if (hudLevelEl) {
       hudLevelEl.textContent = String(gameState.levelIndex + 1);
@@ -1285,6 +1349,86 @@
     }
   }
 
+  function renderSkyPortals(ctx) {
+    for (const portal of skyPortals) {
+      const intro = Math.min(1, portal.age / 0.45);
+      const pulse = 0.92 + Math.sin(portal.age * 4.2) * 0.08;
+      ctx.save();
+      ctx.translate(portal.x, portal.y);
+
+      // Vertical skyward beacon beam
+      const beamGrad = ctx.createLinearGradient(0, 12, 0, -240);
+      beamGrad.addColorStop(0, `rgba(140, 244, 255, ${(0.34 * intro).toFixed(3)})`);
+      beamGrad.addColorStop(0.5, `rgba(178, 141, 255, ${(0.18 * intro).toFixed(3)})`);
+      beamGrad.addColorStop(1, "rgba(178, 141, 255, 0)");
+      ctx.fillStyle = beamGrad;
+      ctx.beginPath();
+      ctx.moveTo(-26 * intro, 0);
+      ctx.lineTo(-48 * intro, -240);
+      ctx.lineTo(48 * intro, -240);
+      ctx.lineTo(26 * intro, 0);
+      ctx.closePath();
+      ctx.fill();
+
+      // Radial vortex aura
+      const auraGrad = ctx.createRadialGradient(
+        0,
+        0,
+        4,
+        0,
+        0,
+        portal.radius * 1.4 * pulse
+      );
+      auraGrad.addColorStop(0, "rgba(255, 250, 214, 0.72)");
+      auraGrad.addColorStop(0.35, "rgba(116, 244, 255, 0.42)");
+      auraGrad.addColorStop(0.7, "rgba(164, 128, 255, 0.2)");
+      auraGrad.addColorStop(1, "rgba(164, 128, 255, 0)");
+      ctx.fillStyle = auraGrad;
+      ctx.beginPath();
+      ctx.arc(0, 0, portal.radius * 1.4 * pulse, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Swirling spiral arms
+      ctx.rotate(portal.spin);
+      for (let arm = 0; arm < 3; arm++) {
+        ctx.rotate((Math.PI * 2) / 3);
+        ctx.strokeStyle =
+          arm % 2 === 0
+            ? "rgba(255, 232, 158, 0.62)"
+            : "rgba(116, 244, 255, 0.58)";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        for (let step = 0; step <= 18; step++) {
+          const t = step / 18;
+          const ang = t * 2.5;
+          const r = t * portal.radius * 0.95 * intro;
+          const px = Math.cos(ang) * r;
+          const py = Math.sin(ang) * r;
+          if (step === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // Shimmering starlight particles
+    for (const p of starlightParticles) {
+      const t = p.life / p.maxLife;
+      const alpha = (1 - t) * 0.9;
+      if (p.hue === "gold") {
+        ctx.fillStyle = `rgba(255, 236, 168, ${alpha.toFixed(3)})`;
+      } else if (p.hue === "cyan") {
+        ctx.fillStyle = `rgba(130, 246, 255, ${alpha.toFixed(3)})`;
+      } else {
+        ctx.fillStyle = `rgba(198, 166, 255, ${alpha.toFixed(3)})`;
+      }
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size * (1 - t * 0.35), 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
   function render(ctx) {
     ctx.save();
     ctx.translate(cameraShake.x, cameraShake.y);
@@ -1293,6 +1437,7 @@
     renderRigs(ctx);
     renderFrictionEffects(ctx);
     renderPlayer(ctx);
+    renderSkyPortals(ctx);
     ctx.restore();
 
     ctx.save();
