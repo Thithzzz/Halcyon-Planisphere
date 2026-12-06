@@ -147,7 +147,8 @@
     edges,
     initialMaskAngle,
     targetAngle,
-    linkedRigId = null
+    linkedRigId = null,
+    warpTo = null
   ) {
     const cutouts = starOffsets.map((s) => {
       const starAngle = Math.atan2(s.dy, s.dx);
@@ -175,6 +176,7 @@
       cutoutAngles: cutouts.map((c) => c.angle),
       cutouts,
       linkedRigId,
+      warpTo,
       aligned: false,
       lockProgress: 0,
       portalPulse: 0,
@@ -234,7 +236,9 @@
             [2, 0],
           ],
           1.35,
-          0.25
+          0.25,
+          null,
+          { x: 572, y: 300, label: "East Shallows" }
         ),
         createRig(
           "east-rig",
@@ -315,7 +319,8 @@
           ],
           -1.6,
           0.4,
-          "obs-mid"
+          "obs-mid",
+          { x: 416, y: 314, label: "Central Basin" }
         ),
         createRig(
           "obs-mid",
@@ -334,7 +339,8 @@
           ],
           2.0,
           -0.65,
-          "obs-west"
+          "obs-west",
+          { x: 704, y: 300, label: "East Spire" }
         ),
         createRig(
           "obs-east",
@@ -437,6 +443,12 @@
     }
     if (!e.repeat && code === "KeyR") {
       loadLevel(gameState.levelIndex);
+    }
+    if (!e.repeat && code === "KeyF" && gameState.mode === "playing") {
+      const warpPortal = getActiveWarpPortal();
+      if (warpPortal) {
+        triggerPortalWarp(warpPortal);
+      }
     }
     if (
       !e.repeat &&
@@ -971,6 +983,7 @@
       age: 0,
       spin: 0,
       name: rig.name,
+      warpTo: rig.warpTo ? { ...rig.warpTo } : null,
     });
     for (let i = 0; i < 24; i++) {
       const a = (i / 24) * Math.PI * 2;
@@ -993,7 +1006,46 @@
     }
   }
 
+  let warpCooldown = 0;
+
+  function getActiveWarpPortal() {
+    if (warpCooldown > 0) return null;
+    for (const portal of skyPortals) {
+      if (!portal.warpTo) continue;
+      const dist = Math.hypot(player.x - portal.x, player.y - portal.y);
+      if (dist <= portal.radius + player.radius * 0.85) {
+        return portal;
+      }
+    }
+    return null;
+  }
+
+  function triggerPortalWarp(portal) {
+    if (!portal || !portal.warpTo) return;
+    spawnSplash(player.x, player.y, 0, -1, 160);
+    player.x = portal.warpTo.x;
+    player.y = portal.warpTo.y;
+    player.vx *= 0.25;
+    player.vy *= 0.25;
+    warpCooldown = 0.45;
+    cameraShake.intensity = Math.max(cameraShake.intensity, 3.2);
+    for (let i = 0; i < 18; i++) {
+      const a = (i / 18) * Math.PI * 2;
+      starlightParticles.push({
+        x: player.x + Math.cos(a) * 8,
+        y: player.y + Math.sin(a) * 8,
+        vx: Math.cos(a) * (40 + Math.random() * 65),
+        vy: Math.sin(a) * (40 + Math.random() * 65),
+        size: 2.2,
+        life: 0,
+        maxLife: 0.55,
+        hue: i % 2 === 0 ? "cyan" : "gold",
+      });
+    }
+  }
+
   function updateSkyPortals(dt) {
+    if (warpCooldown > 0) warpCooldown = Math.max(0, warpCooldown - dt);
     for (const portal of skyPortals) {
       portal.age += dt;
       portal.spin += dt * 1.8;
@@ -1873,6 +1925,40 @@
   }
 
   function renderSkyPortals(ctx) {
+    // Draw one-way starlight warp conduits from opened portals
+    const activeWarp = getActiveWarpPortal();
+    for (const portal of skyPortals) {
+      if (!portal.warpTo) continue;
+      const dest = portal.warpTo;
+      ctx.save();
+      const conduitGrad = ctx.createLinearGradient(portal.x, portal.y, dest.x, dest.y);
+      conduitGrad.addColorStop(0, "rgba(130, 246, 255, 0.52)");
+      conduitGrad.addColorStop(0.5, "rgba(198, 166, 255, 0.44)");
+      conduitGrad.addColorStop(1, "rgba(255, 232, 158, 0.55)");
+      ctx.strokeStyle = conduitGrad;
+      ctx.lineWidth = 3;
+      ctx.setLineDash([10, 8]);
+      ctx.lineDashOffset = -gameState.elapsedTime * 52;
+      ctx.beginPath();
+      const ctrlX = (portal.x + dest.x) * 0.5;
+      const ctrlY = (portal.y + dest.y) * 0.5 - 58;
+      ctx.moveTo(portal.x, portal.y);
+      ctx.quadraticCurveTo(ctrlX, ctrlY, dest.x, dest.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Destination starlight landing sigil
+      const pulse = 0.85 + Math.sin(gameState.elapsedTime * 4) * 0.15;
+      ctx.strokeStyle = "rgba(136, 246, 255, 0.65)";
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(dest.x, dest.y, 18 * pulse, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = "rgba(136, 246, 255, 0.16)";
+      ctx.fill();
+      ctx.restore();
+    }
+
     for (const portal of skyPortals) {
       const intro = Math.min(1, portal.age / 0.45);
       const pulse = 0.92 + Math.sin(portal.age * 4.2) * 0.08;
@@ -1949,6 +2035,28 @@
       ctx.beginPath();
       ctx.arc(p.x, p.y, p.size * (1 - t * 0.35), 0, Math.PI * 2);
       ctx.fill();
+    }
+
+    // Contextual [F] Warp prompt when standing on a portal with a warp conduit
+    if (activeWarp && activeWarp.warpTo) {
+      ctx.save();
+      const label = `[F] Starlight Warp → ${activeWarp.warpTo.label}`;
+      ctx.font = "600 11px 'Segoe UI', system-ui, sans-serif";
+      const pillW = ctx.measureText(label).width + 20;
+      const px = activeWarp.x;
+      const py = activeWarp.y + activeWarp.radius + 22;
+      ctx.fillStyle = "rgba(8, 22, 34, 0.92)";
+      ctx.strokeStyle = "#76ecff";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.roundRect(px - pillW / 2, py - 11, pillW, 22, 999);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#b8f7ff";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(label, px, py + 0.5);
+      ctx.restore();
     }
   }
 
