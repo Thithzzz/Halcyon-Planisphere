@@ -184,47 +184,93 @@
     };
   }
 
-  const LEVELS = [
+  const levels = [
+    {
+      name: "Lantern Tidepool",
+      parTime: 18,
+      playerStart: { x: 185, y: 318 },
+      tidePeriod: 32,
+      walls: [
+        { x: 0, y: 0, w: CANVAS_WIDTH, h: 24, kind: "perimeter" },
+        { x: 0, y: CANVAS_HEIGHT - 24, w: CANVAS_WIDTH, h: 24, kind: "perimeter" },
+        { x: 0, y: 0, w: 24, h: CANVAS_HEIGHT, kind: "perimeter" },
+        { x: CANVAS_WIDTH - 24, y: 0, w: 24, h: CANVAS_HEIGHT, kind: "perimeter" },
+      ],
+      seaStacks: [
+        { x: 320, y: 165, radius: 34, restitution: 0.42, kind: "seastack" },
+        { x: 760, y: 445, radius: 34, restitution: 0.42, kind: "seastack" },
+      ],
+      rockBumpers: [
+        { x: 560, y: 214, radius: 21, restitution: 0.82, kind: "bumper" },
+        { x: 560, y: 416, radius: 21, restitution: 0.82, kind: "bumper" },
+      ],
+      eddyZones: [
+        { x: 268, y: 266, w: 175, h: 100, fx: 165, fy: 0, label: "Gentle Surge" },
+      ],
+      sandbars: [],
+      whirlpools: [],
+      rigs: () => [
+        createRig(
+          "tut-rig",
+          560,
+          316,
+          "Vesper Star",
+          [
+            { dx: 30, dy: -6, r: 4.6 },
+            { dx: -14, dy: 28, r: 4.4 },
+            { dx: -24, dy: -18, r: 4.6 },
+          ],
+          [
+            [0, 1],
+            [1, 2],
+            [2, 0],
+          ],
+          1.45,
+          0.15
+        ),
+      ],
+    },
     {
       name: "Crescent Shallows",
-      playerStart: { x: 112, y: 300 },
+      parTime: 28,
+      playerStart: { x: 112, y: 312 },
       tidePeriod: 28,
       walls: [
         { x: 0, y: 0, w: CANVAS_WIDTH, h: 24, kind: "perimeter" },
         { x: 0, y: CANVAS_HEIGHT - 24, w: CANVAS_WIDTH, h: 24, kind: "perimeter" },
         { x: 0, y: 0, w: 24, h: CANVAS_HEIGHT, kind: "perimeter" },
         { x: CANVAS_WIDTH - 24, y: 0, w: 24, h: CANVAS_HEIGHT, kind: "perimeter" },
-        { x: 446, y: 24, w: 48, h: 174, kind: "cliff" },
-        { x: 446, y: 398, w: 48, h: 178, kind: "cliff" },
+        { x: 446, y: 58, w: 48, h: 146, kind: "cliff" },
+        { x: 446, y: 404, w: 48, h: 172, kind: "cliff" },
       ],
       seaStacks: [
-        { x: 138, y: 138, radius: 32, restitution: 0.42, kind: "seastack" },
-        { x: 340, y: 468, radius: 28, restitution: 0.42, kind: "seastack" },
-        { x: 615, y: 128, radius: 30, restitution: 0.42, kind: "seastack" },
-        { x: 825, y: 458, radius: 34, restitution: 0.42, kind: "seastack" },
+        { x: 138, y: 146, radius: 32, restitution: 0.42, kind: "seastack" },
+        { x: 340, y: 472, radius: 28, restitution: 0.42, kind: "seastack" },
+        { x: 615, y: 140, radius: 30, restitution: 0.42, kind: "seastack" },
+        { x: 825, y: 462, radius: 34, restitution: 0.42, kind: "seastack" },
       ],
       rockBumpers: [
-        { x: 258, y: 196, radius: 20, restitution: 0.82, kind: "bumper" },
-        { x: 258, y: 404, radius: 20, restitution: 0.82, kind: "bumper" },
-        { x: 694, y: 206, radius: 21, restitution: 0.82, kind: "bumper" },
-        { x: 694, y: 394, radius: 21, restitution: 0.82, kind: "bumper" },
+        { x: 258, y: 204, radius: 20, restitution: 0.82, kind: "bumper" },
+        { x: 258, y: 412, radius: 20, restitution: 0.82, kind: "bumper" },
+        { x: 694, y: 212, radius: 21, restitution: 0.82, kind: "bumper" },
+        { x: 694, y: 402, radius: 21, restitution: 0.82, kind: "bumper" },
       ],
       eddyZones: [
-        { x: 396, y: 238, w: 150, h: 122, fx: -320, fy: 0, label: "Ebb Channel" },
-        { x: 190, y: 66, w: 210, h: 64, fx: 240, fy: 40, label: "North Drift" },
-        { x: 540, y: 468, w: 215, h: 64, fx: -240, fy: -35, label: "South Undertow" },
+        { x: 396, y: 242, w: 150, h: 122, fx: -310, fy: 0, label: "Ebb Channel" },
+        { x: 190, y: 80, w: 210, h: 64, fx: 230, fy: 38, label: "North Drift" },
+        { x: 540, y: 472, w: 215, h: 64, fx: -230, fy: -32, label: "South Undertow" },
       ],
       sandbars: [
-        { x: 448, y: 198, w: 44, h: 98, label: "Channel Sandbar" },
+        { x: 448, y: 204, w: 44, h: 98, tideThreshold: 0.65, label: "Channel Sandbar" },
       ],
       whirlpools: [
-        { x: 470, y: 348, radius: 34, auraRadius: 68, spin: 0, dir: 1 },
+        { x: 470, y: 352, radius: 34, auraRadius: 68, spin: 0, dir: 1, tideThreshold: 0.65 },
       ],
       rigs: () => [
         createRig(
           "west-rig",
           258,
-          300,
+          308,
           "Lyra Tide",
           [
             { dx: 30, dy: -8, r: 4.5 },
@@ -239,12 +285,12 @@
           1.35,
           0.25,
           null,
-          { x: 572, y: 300, label: "East Shallows" }
+          { x: 572, y: 308, label: "East Shallows" }
         ),
         createRig(
           "east-rig",
           694,
-          300,
+          308,
           "Pelagia Crown",
           [
             { dx: 0, dy: -31, r: 4.8 },
@@ -262,51 +308,129 @@
       ],
     },
     {
-      name: "Sunken Observatory",
-      playerStart: { x: 96, y: 300 },
+      name: "Twin Astrolabes",
+      parTime: 36,
+      playerStart: { x: 112, y: 316 },
+      tidePeriod: 26,
+      walls: [
+        { x: 0, y: 0, w: CANVAS_WIDTH, h: 24, kind: "perimeter" },
+        { x: 0, y: CANVAS_HEIGHT - 24, w: CANVAS_WIDTH, h: 24, kind: "perimeter" },
+        { x: 0, y: 0, w: 24, h: CANVAS_HEIGHT, kind: "perimeter" },
+        { x: CANVAS_WIDTH - 24, y: 0, w: 24, h: CANVAS_HEIGHT, kind: "perimeter" },
+        { x: 454, y: 58, w: 46, h: 152, kind: "cliff" },
+        { x: 454, y: 400, w: 46, h: 176, kind: "cliff" },
+      ],
+      seaStacks: [
+        { x: 144, y: 146, radius: 30, restitution: 0.42, kind: "seastack" },
+        { x: 144, y: 476, radius: 30, restitution: 0.42, kind: "seastack" },
+        { x: 818, y: 146, radius: 30, restitution: 0.42, kind: "seastack" },
+        { x: 818, y: 476, radius: 30, restitution: 0.42, kind: "seastack" },
+      ],
+      rockBumpers: [
+        { x: 266, y: 210, radius: 20, restitution: 0.85, kind: "bumper" },
+        { x: 266, y: 418, radius: 20, restitution: 0.85, kind: "bumper" },
+        { x: 690, y: 210, radius: 20, restitution: 0.85, kind: "bumper" },
+        { x: 690, y: 418, radius: 20, restitution: 0.85, kind: "bumper" },
+      ],
+      eddyZones: [
+        { x: 398, y: 240, w: 158, h: 128, fx: 325, fy: 0, label: "Twin Surge" },
+        { x: 560, y: 92, w: 200, h: 66, fx: -250, fy: 45, label: "Return Current" },
+      ],
+      sandbars: [
+        { x: 456, y: 210, w: 42, h: 96, tideThreshold: 0.65, label: "Twin Sandbar" },
+      ],
+      whirlpools: [
+        { x: 477, y: 356, radius: 34, auraRadius: 68, spin: 0, dir: -1, tideThreshold: 0.65 },
+      ],
+      rigs: () => [
+        createRig(
+          "twin-west",
+          266,
+          314,
+          "Castor Dial",
+          [
+            { dx: 30, dy: 0, r: 4.5 },
+            { dx: -15, dy: 26, r: 4.5 },
+            { dx: -15, dy: -26, r: 4.5 },
+          ],
+          [
+            [0, 1],
+            [1, 2],
+            [2, 0],
+          ],
+          -1.4,
+          0.35,
+          "twin-east",
+          { x: 566, y: 314, label: "Pollux Pool" }
+        ),
+        createRig(
+          "twin-east",
+          690,
+          314,
+          "Pollux Dial",
+          [
+            { dx: 0, dy: -30, r: 4.5 },
+            { dx: 26, dy: 16, r: 4.5 },
+            { dx: -26, dy: 16, r: 4.5 },
+          ],
+          [
+            [0, 1],
+            [1, 2],
+            [2, 0],
+          ],
+          1.75,
+          -0.45,
+          "twin-west"
+        ),
+      ],
+    },
+    {
+      name: "Eddy Labyrinth",
+      parTime: 48,
+      playerStart: { x: 96, y: 314 },
       tidePeriod: 24,
       walls: [
         { x: 0, y: 0, w: CANVAS_WIDTH, h: 24, kind: "perimeter" },
         { x: 0, y: CANVAS_HEIGHT - 24, w: CANVAS_WIDTH, h: 24, kind: "perimeter" },
         { x: 0, y: 0, w: 24, h: CANVAS_HEIGHT, kind: "perimeter" },
         { x: CANVAS_WIDTH - 24, y: 0, w: 24, h: CANVAS_HEIGHT, kind: "perimeter" },
-        { x: 312, y: 24, w: 42, h: 170, kind: "cliff" },
-        { x: 312, y: 392, w: 42, h: 184, kind: "cliff" },
-        { x: 608, y: 24, w: 42, h: 170, kind: "cliff" },
-        { x: 608, y: 392, w: 42, h: 184, kind: "cliff" },
+        { x: 312, y: 58, w: 42, h: 146, kind: "cliff" },
+        { x: 312, y: 400, w: 42, h: 176, kind: "cliff" },
+        { x: 608, y: 58, w: 42, h: 146, kind: "cliff" },
+        { x: 608, y: 400, w: 42, h: 176, kind: "cliff" },
       ],
       seaStacks: [
-        { x: 108, y: 128, radius: 28, restitution: 0.42, kind: "seastack" },
-        { x: 112, y: 474, radius: 28, restitution: 0.42, kind: "seastack" },
-        { x: 480, y: 118, radius: 26, restitution: 0.42, kind: "seastack" },
-        { x: 842, y: 132, radius: 30, restitution: 0.42, kind: "seastack" },
-        { x: 842, y: 468, radius: 30, restitution: 0.42, kind: "seastack" },
+        { x: 108, y: 136, radius: 28, restitution: 0.42, kind: "seastack" },
+        { x: 112, y: 478, radius: 28, restitution: 0.42, kind: "seastack" },
+        { x: 480, y: 128, radius: 26, restitution: 0.42, kind: "seastack" },
+        { x: 842, y: 140, radius: 30, restitution: 0.42, kind: "seastack" },
+        { x: 842, y: 474, radius: 30, restitution: 0.42, kind: "seastack" },
       ],
       rockBumpers: [
-        { x: 188, y: 204, radius: 19, restitution: 0.84, kind: "bumper" },
-        { x: 188, y: 396, radius: 19, restitution: 0.84, kind: "bumper" },
-        { x: 480, y: 214, radius: 19, restitution: 0.84, kind: "bumper" },
-        { x: 480, y: 416, radius: 19, restitution: 0.84, kind: "bumper" },
-        { x: 778, y: 204, radius: 19, restitution: 0.84, kind: "bumper" },
-        { x: 778, y: 396, radius: 19, restitution: 0.84, kind: "bumper" },
+        { x: 188, y: 210, radius: 19, restitution: 0.84, kind: "bumper" },
+        { x: 188, y: 416, radius: 19, restitution: 0.84, kind: "bumper" },
+        { x: 480, y: 218, radius: 19, restitution: 0.84, kind: "bumper" },
+        { x: 480, y: 420, radius: 19, restitution: 0.84, kind: "bumper" },
+        { x: 778, y: 210, radius: 19, restitution: 0.84, kind: "bumper" },
+        { x: 778, y: 416, radius: 19, restitution: 0.84, kind: "bumper" },
       ],
       eddyZones: [
-        { x: 274, y: 234, w: 124, h: 122, fx: -340, fy: 0, label: "West Ebb" },
-        { x: 568, y: 234, w: 124, h: 122, fx: 340, fy: 0, label: "East Surge" },
+        { x: 274, y: 242, w: 124, h: 122, fx: -340, fy: 0, label: "West Ebb" },
+        { x: 568, y: 242, w: 124, h: 122, fx: 340, fy: 0, label: "East Surge" },
       ],
       sandbars: [
-        { x: 314, y: 194, w: 38, h: 98, label: "West Sandbar" },
-        { x: 610, y: 294, w: 38, h: 98, label: "East Sandbar" },
+        { x: 314, y: 204, w: 38, h: 98, tideThreshold: 0.54, label: "West Sandbar" },
+        { x: 610, y: 302, w: 38, h: 98, tideThreshold: 0.72, label: "East Sandbar" },
       ],
       whirlpools: [
-        { x: 333, y: 344, radius: 32, auraRadius: 62, spin: 0, dir: 1 },
-        { x: 629, y: 244, radius: 32, auraRadius: 62, spin: 0, dir: -1 },
+        { x: 333, y: 352, radius: 32, auraRadius: 62, spin: 0, dir: 1, tideThreshold: 0.54 },
+        { x: 629, y: 252, radius: 32, auraRadius: 62, spin: 0, dir: -1, tideThreshold: 0.72 },
       ],
       rigs: () => [
         createRig(
           "obs-west",
           188,
-          300,
+          312,
           "Orion Basin",
           [
             { dx: 30, dy: 0, r: 4.5 },
@@ -321,12 +445,12 @@
           -1.6,
           0.4,
           "obs-mid",
-          { x: 416, y: 314, label: "Central Basin" }
+          { x: 416, y: 318, label: "Central Basin" }
         ),
         createRig(
           "obs-mid",
           480,
-          314,
+          318,
           "Nautilus Arc",
           [
             { dx: 0, dy: -31, r: 4.6 },
@@ -341,12 +465,12 @@
           2.0,
           -0.65,
           "obs-west",
-          { x: 704, y: 300, label: "East Spire" }
+          { x: 704, y: 312, label: "East Spire" }
         ),
         createRig(
           "obs-east",
           778,
-          300,
+          312,
           "Aurelia Spire",
           [
             { dx: 27, dy: -16, r: 4.5 },
@@ -363,7 +487,133 @@
         ),
       ],
     },
+    {
+      name: "Abyssal Observatory",
+      parTime: 64,
+      playerStart: { x: 94, y: 174 },
+      tidePeriod: 22,
+      walls: [
+        { x: 0, y: 0, w: CANVAS_WIDTH, h: 24, kind: "perimeter" },
+        { x: 0, y: CANVAS_HEIGHT - 24, w: CANVAS_WIDTH, h: 24, kind: "perimeter" },
+        { x: 0, y: 0, w: 24, h: CANVAS_HEIGHT, kind: "perimeter" },
+        { x: CANVAS_WIDTH - 24, y: 0, w: 24, h: CANVAS_HEIGHT, kind: "perimeter" },
+        // Quadrant reefs
+        { x: 458, y: 58, w: 44, h: 86, kind: "cliff" },
+        { x: 458, y: 242, w: 44, h: 120, kind: "cliff" },
+        { x: 458, y: 472, w: 44, h: 104, kind: "cliff" },
+        { x: 24, y: 286, w: 146, h: 36, kind: "cliff" },
+        { x: 790, y: 286, w: 146, h: 36, kind: "cliff" },
+      ],
+      seaStacks: [
+        { x: 356, y: 124, radius: 24, restitution: 0.42, kind: "seastack" },
+        { x: 604, y: 124, radius: 24, restitution: 0.42, kind: "seastack" },
+        { x: 356, y: 488, radius: 24, restitution: 0.42, kind: "seastack" },
+        { x: 604, y: 488, radius: 24, restitution: 0.42, kind: "seastack" },
+      ],
+      rockBumpers: [
+        { x: 246, y: 98, radius: 18, restitution: 0.85, kind: "bumper" },
+        { x: 714, y: 98, radius: 18, restitution: 0.85, kind: "bumper" },
+        { x: 246, y: 514, radius: 18, restitution: 0.85, kind: "bumper" },
+        { x: 714, y: 514, radius: 18, restitution: 0.85, kind: "bumper" },
+      ],
+      eddyZones: [
+        { x: 392, y: 144, w: 176, h: 92, fx: 320, fy: 0, label: "Upper Conduit" },
+        { x: 392, y: 368, w: 176, h: 98, fx: -330, fy: 0, label: "Lower Undertow" },
+        { x: 204, y: 256, w: 112, h: 94, fx: 0, fy: 280, label: "West Drop" },
+        { x: 644, y: 256, w: 112, h: 94, fx: 0, fy: -280, label: "East Lift" },
+      ],
+      sandbars: [
+        { x: 460, y: 144, w: 40, h: 98, tideThreshold: 0.56, label: "North Sandbar" },
+        { x: 246, y: 288, w: 92, h: 32, tideThreshold: 0.68, label: "West Shoal" },
+      ],
+      whirlpools: [
+        { x: 480, y: 418, radius: 34, auraRadius: 64, spin: 0, dir: 1, tideThreshold: 0.64 },
+        { x: 688, y: 304, radius: 30, auraRadius: 58, spin: 0, dir: -1, tideThreshold: 0.74 },
+      ],
+      rigs: () => [
+        createRig(
+          "ab-nw",
+          246,
+          178,
+          "Siren Dial",
+          [
+            { dx: 29, dy: 0, r: 4.5 },
+            { dx: -15, dy: 25, r: 4.3 },
+            { dx: -15, dy: -25, r: 4.3 },
+          ],
+          [
+            [0, 1],
+            [1, 2],
+            [2, 0],
+          ],
+          1.2,
+          -0.3,
+          "ab-ne",
+          { x: 618, y: 178, label: "Horizon Pool" }
+        ),
+        createRig(
+          "ab-ne",
+          714,
+          178,
+          "Horizon Dial",
+          [
+            { dx: 0, dy: -29, r: 4.5 },
+            { dx: 26, dy: 15, r: 4.3 },
+            { dx: -26, dy: 15, r: 4.3 },
+          ],
+          [
+            [0, 1],
+            [1, 2],
+            [2, 0],
+          ],
+          -1.5,
+          0.55,
+          "ab-nw",
+          { x: 714, y: 360, label: "Zenith Pool" }
+        ),
+        createRig(
+          "ab-se",
+          714,
+          432,
+          "Zenith Dial",
+          [
+            { dx: 27, dy: -15, r: 4.5 },
+            { dx: -2, dy: 30, r: 4.5 },
+            { dx: -27, dy: -14, r: 4.3 },
+          ],
+          [
+            [0, 1],
+            [1, 2],
+            [2, 0],
+          ],
+          0.85,
+          -1.05,
+          "ab-sw",
+          { x: 338, y: 432, label: "Trench Pool" }
+        ),
+        createRig(
+          "ab-sw",
+          246,
+          432,
+          "Trench Dial",
+          [
+            { dx: 25, dy: 18, r: 4.5 },
+            { dx: -25, dy: 18, r: 4.3 },
+            { dx: 0, dy: -30, r: 4.5 },
+          ],
+          [
+            [0, 1],
+            [1, 2],
+            [2, 0],
+          ],
+          -2.1,
+          0.2,
+          "ab-se"
+        ),
+      ],
+    },
   ];
+  const LEVELS = levels;
 
   function loadLevel(index) {
     const safeIdx = ((index % LEVELS.length) + LEVELS.length) % LEVELS.length;
@@ -522,8 +772,8 @@
     player.ax += eddyForce.fx * eddyScale;
     player.ay += eddyForce.fy * eddyScale;
 
-    if (areTideHazardsActive()) {
-      for (const wp of whirlpools) {
+    for (const wp of whirlpools) {
+      if (isHazardActive(wp)) {
         const dx = player.x - wp.x;
         const dy = player.y - wp.y;
         const dist = Math.hypot(dx, dy) || 1;
@@ -712,13 +962,23 @@
     return dx * dx + dy * dy <= r * r;
   }
 
+  function isHazardActive(hazard) {
+    const thresh = hazard.tideThreshold ?? TIDE_HAZARD_THRESHOLD;
+    return gameState.tideLevel >= thresh;
+  }
+
   function areTideHazardsActive() {
-    return gameState.tideLevel >= TIDE_HAZARD_THRESHOLD;
+    for (const bar of sandbars) {
+      if (isHazardActive(bar)) return true;
+    }
+    for (const wp of whirlpools) {
+      if (isHazardActive(wp)) return true;
+    }
+    return false;
   }
 
   function resolveCollisions() {
     player.braced = false;
-    const hazardsActive = areTideHazardsActive();
 
     for (let iter = 0; iter < 3; iter++) {
       for (const wall of coveWalls) {
@@ -730,11 +990,13 @@
       for (const bumper of rockBumpers) {
         resolveCircleVsCircle(bumper);
       }
-      if (hazardsActive) {
-        for (const bar of sandbars) {
+      for (const bar of sandbars) {
+        if (isHazardActive(bar)) {
           resolveCircleVsAABB(bar, 0.25);
         }
-        for (const wp of whirlpools) {
+      }
+      for (const wp of whirlpools) {
+        if (isHazardActive(wp)) {
           resolveCircleVsCircle({
             x: wp.x,
             y: wp.y,
@@ -2066,12 +2328,15 @@
   }
 
   function renderTideBlockers(ctx) {
-    const active = areTideHazardsActive();
     const tide = gameState.tideLevel;
-    const riseRatio = Math.max(0, Math.min(1, (tide - 0.35) / 0.3));
 
     // Dynamic sandbars
     for (const bar of sandbars) {
+      const thresh = bar.tideThreshold ?? TIDE_HAZARD_THRESHOLD;
+      const active = isHazardActive(bar);
+      const riseRatio = Math.max(0, Math.min(1, (tide - (thresh - 0.3)) / 0.3));
+      const untilSeal = getTimeUntilSeal(thresh);
+      const warn = untilSeal > 0 && untilSeal <= 3.0;
       ctx.save();
       if (active) {
         const sandGrad = ctx.createLinearGradient(bar.x, bar.y, bar.x + bar.w, bar.y + bar.h);
@@ -2096,8 +2361,7 @@
           ctx.quadraticCurveTo(bar.x + bar.w * 0.5, y - 4, bar.x + bar.w - 8, y);
           ctx.stroke();
         }
-      } else if (riseRatio > 0) {
-        const warn = gameState.sealWarningActive;
+      } else if (riseRatio > 0 || warn) {
         const warnPulse = warn ? 0.5 + 0.5 * Math.sin(gameState.elapsedTime * 9) : 0;
         ctx.fillStyle = warn
           ? `rgba(235, 162, 92, ${(0.22 + warnPulse * 0.22).toFixed(3)})`
@@ -2126,7 +2390,7 @@
           ctx.font = "700 10px ui-monospace, SFMono-Regular, Consolas, monospace";
           ctx.textAlign = "center";
           ctx.fillText(
-            `SEALING ${gameState.sealCountdown.toFixed(1)}s`,
+            `SEALING ${untilSeal.toFixed(1)}s`,
             bar.x + bar.w / 2,
             bar.y + bar.h / 2 + 3
           );
@@ -2144,6 +2408,11 @@
 
     // Whirlpool route gates
     for (const wp of whirlpools) {
+      const thresh = wp.tideThreshold ?? TIDE_HAZARD_THRESHOLD;
+      const active = isHazardActive(wp);
+      const riseRatio = Math.max(0, Math.min(1, (tide - (thresh - 0.3)) / 0.3));
+      const untilSeal = getTimeUntilSeal(thresh);
+      const warn = untilSeal > 0 && untilSeal <= 3.0;
       ctx.save();
       ctx.translate(wp.x, wp.y);
 
@@ -2191,7 +2460,6 @@
         ctx.stroke();
       } else {
         // Dormant high-tide swirl preview + 3s pulsing red-amber warning ring
-        const warn = gameState.sealWarningActive;
         const warnPulse = warn ? 0.5 + 0.5 * Math.sin(gameState.elapsedTime * 10) : 0;
         ctx.save();
         ctx.rotate(wp.spin);
