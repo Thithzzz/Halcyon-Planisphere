@@ -24,6 +24,13 @@
 
   const keys = new Set();
 
+  const siltRipples = [];
+  const dustPuffs = [];
+  const brineTrail = [];
+  let rippleSpawnCooldown = 0;
+  let dustSpawnCooldown = 0;
+  let trailSpawnCooldown = 0;
+
   const player = {
     x: CANVAS_WIDTH * 0.5,
     y: CANVAS_HEIGHT * 0.5,
@@ -152,6 +159,74 @@
       const velAngle = Math.atan2(player.vy, player.vx);
       player.facing = lerpAngle(player.facing, velAngle, Math.min(1, dt * 6));
     }
+
+    updateFrictionEffects(dt, speed);
+  }
+
+  function updateFrictionEffects(dt, speed) {
+    rippleSpawnCooldown -= dt;
+    dustSpawnCooldown -= dt;
+    trailSpawnCooldown -= dt;
+
+    if (gameState.frictionMode === "high") {
+      if (speed > 28 && rippleSpawnCooldown <= 0) {
+        siltRipples.push({
+          x: player.x + (Math.random() - 0.5) * 6,
+          y: player.y + (Math.random() - 0.5) * 6,
+          radius: player.radius * 0.65,
+          maxRadius: player.radius * 1.9 + Math.random() * 6,
+          life: 0,
+          maxLife: 0.48,
+        });
+        rippleSpawnCooldown = 0.14;
+      }
+      if (speed > 42 && dustSpawnCooldown <= 0) {
+        const backAngle = Math.atan2(-player.vy, -player.vx) + (Math.random() - 0.5) * 0.8;
+        const puffSpeed = 18 + Math.random() * 28;
+        dustPuffs.push({
+          x: player.x - Math.cos(player.facing) * 8 + (Math.random() - 0.5) * 8,
+          y: player.y - Math.sin(player.facing) * 8 + (Math.random() - 0.5) * 8,
+          vx: Math.cos(backAngle) * puffSpeed,
+          vy: Math.sin(backAngle) * puffSpeed,
+          radius: 2.2 + Math.random() * 2.5,
+          life: 0,
+          maxLife: 0.36 + Math.random() * 0.16,
+        });
+        dustSpawnCooldown = 0.055;
+      }
+    } else {
+      if (speed > 20 && trailSpawnCooldown <= 0) {
+        brineTrail.push({
+          x: player.x,
+          y: player.y,
+          radius: player.radius * 0.85,
+          facing: player.facing,
+          life: 0,
+          maxLife: 0.45,
+        });
+        trailSpawnCooldown = 0.025;
+      }
+    }
+
+    for (let i = siltRipples.length - 1; i >= 0; i--) {
+      const r = siltRipples[i];
+      r.life += dt;
+      if (r.life >= r.maxLife) siltRipples.splice(i, 1);
+    }
+    for (let i = dustPuffs.length - 1; i >= 0; i--) {
+      const p = dustPuffs[i];
+      p.life += dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vx *= Math.exp(-4 * dt);
+      p.vy *= Math.exp(-4 * dt);
+      if (p.life >= p.maxLife) dustPuffs.splice(i, 1);
+    }
+    for (let i = brineTrail.length - 1; i >= 0; i--) {
+      const t = brineTrail[i];
+      t.life += dt;
+      if (t.life >= t.maxLife) brineTrail.splice(i, 1);
+    }
   }
 
   function update(dt) {
@@ -205,6 +280,76 @@
       ctx.stroke();
     }
     ctx.restore();
+  }
+
+  function renderFrictionEffects(ctx) {
+    // High-friction grainy silt ripples
+    for (const r of siltRipples) {
+      const t = r.life / r.maxLife;
+      const rad = r.radius + (r.maxRadius - r.radius) * t;
+      const alpha = (1 - t) * 0.42;
+      ctx.save();
+      ctx.strokeStyle = `rgba(208, 173, 112, ${alpha.toFixed(3)})`;
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      ctx.arc(r.x, r.y, rad, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // High-friction short dust puffs
+    for (const p of dustPuffs) {
+      const t = p.life / p.maxLife;
+      const alpha = (1 - t) * 0.48;
+      ctx.fillStyle = `rgba(196, 168, 120, ${alpha.toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.radius * (1 + t * 0.8), 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Zero-friction fading brine motion trail
+    if (brineTrail.length > 1) {
+      for (const tr of brineTrail) {
+        const t = tr.life / tr.maxLife;
+        const alpha = (1 - t) * 0.34;
+        const grad = ctx.createRadialGradient(tr.x, tr.y, 1, tr.x, tr.y, tr.radius);
+        grad.addColorStop(0, `rgba(116, 244, 255, ${alpha.toFixed(3)})`);
+        grad.addColorStop(1, "rgba(62, 232, 255, 0)");
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(tr.x, tr.y, tr.radius * (1 - t * 0.25), 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // Zero-friction glassy cyan sheen under player
+    if (gameState.frictionMode === "zero") {
+      ctx.save();
+      const pulse = 0.88 + Math.sin(gameState.elapsedTime * 5) * 0.12;
+      const sheenGrad = ctx.createRadialGradient(
+        player.x,
+        player.y,
+        4,
+        player.x,
+        player.y,
+        player.radius * 2.1 * pulse
+      );
+      sheenGrad.addColorStop(0, "rgba(156, 248, 255, 0.36)");
+      sheenGrad.addColorStop(0.55, "rgba(62, 232, 255, 0.16)");
+      sheenGrad.addColorStop(1, "rgba(62, 232, 255, 0)");
+      ctx.fillStyle = sheenGrad;
+      ctx.beginPath();
+      ctx.arc(player.x, player.y, player.radius * 2.1 * pulse, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = "rgba(130, 246, 255, 0.45)";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(player.x, player.y, player.radius + 4.5, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
   }
 
   function renderPlayer(ctx) {
@@ -276,6 +421,7 @@
 
   function render(ctx) {
     renderBackground(ctx);
+    renderFrictionEffects(ctx);
     renderPlayer(ctx);
 
     ctx.save();
