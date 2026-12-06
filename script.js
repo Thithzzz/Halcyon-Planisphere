@@ -38,6 +38,24 @@
     walkPhase: 0,
   };
 
+  const FRICTION_PROFILES = {
+    high: {
+      accel: 1850,
+      damping: 9.5,
+      maxSpeed: 245,
+    },
+    zero: {
+      accel: 760,
+      damping: 0.28,
+      maxSpeed: 390,
+    },
+  };
+
+  function toggleFrictionMode() {
+    gameState.frictionMode =
+      gameState.frictionMode === "high" ? "zero" : "high";
+  }
+
   window.addEventListener("keydown", (e) => {
     const code = e.code;
     if (
@@ -50,6 +68,12 @@
       ].includes(code)
     ) {
       e.preventDefault();
+    }
+    if (
+      !e.repeat &&
+      (code === "Space" || code === "ShiftLeft" || code === "ShiftRight")
+    ) {
+      toggleFrictionMode();
     }
     keys.add(code);
   });
@@ -87,21 +111,27 @@
 
   function updatePlayer(dt) {
     const { ix, iy, moving } = getMovementInput();
+    const profile = FRICTION_PROFILES[gameState.frictionMode];
 
-    player.ax = ix * player.accel;
-    player.ay = iy * player.accel;
+    player.ax = ix * profile.accel;
+    player.ay = iy * profile.accel;
 
     player.vx += player.ax * dt;
     player.vy += player.ay * dt;
 
-    // Temporary baseline damping until Phase 3 introduces friction toggle
-    const damping = Math.exp(-7.5 * dt);
+    // Exponential velocity damping: strong grip in "high", near-zero brine glide in "zero"
+    const damping = Math.exp(-profile.damping * dt);
     player.vx *= damping;
     player.vy *= damping;
 
+    if (!moving && gameState.frictionMode === "high" && Math.hypot(player.vx, player.vy) < 4) {
+      player.vx = 0;
+      player.vy = 0;
+    }
+
     const speed = Math.hypot(player.vx, player.vy);
-    if (speed > player.maxSpeed) {
-      const scale = player.maxSpeed / speed;
+    if (speed > profile.maxSpeed) {
+      const scale = profile.maxSpeed / speed;
       player.vx *= scale;
       player.vy *= scale;
     }
