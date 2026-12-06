@@ -25,6 +25,8 @@
     portalsOpened: 0,
     totalPortals: 2,
     roomTimer: 0,
+    softLocked: false,
+    softLockTimer: 0,
     elapsedTime: 0,
   };
 
@@ -626,6 +628,8 @@
     gameState.tidePeriod = def.tidePeriod;
     gameState.portalsOpened = 0;
     gameState.roomTimer = 0;
+    gameState.softLocked = false;
+    gameState.softLockTimer = 0;
 
     coveWalls.splice(0, coveWalls.length, ...def.walls.map((w) => ({ ...w })));
     seaStacks.splice(0, seaStacks.length, ...def.seaStacks.map((s) => ({ ...s })));
@@ -1370,6 +1374,145 @@
     }
   }
 
+  let softLockCheckTimer = 0;
+
+  function isCellWalkable(px, py) {
+    const pad = player.radius * 0.72;
+    for (const wall of coveWalls) {
+      if (
+        px + pad > wall.x &&
+        px - pad < wall.x + wall.w &&
+        py + pad > wall.y &&
+        py - pad < wall.y + wall.h
+      ) {
+        return false;
+      }
+    }
+    for (const stack of seaStacks) {
+      if (Math.hypot(px - stack.x, py - stack.y) < stack.radius + pad) {
+        return false;
+      }
+    }
+    for (const bumper of rockBumpers) {
+      if (Math.hypot(px - bumper.x, py - bumper.y) < bumper.radius + pad) {
+        return false;
+      }
+    }
+    for (const bar of sandbars) {
+      if (
+        isHazardActive(bar) &&
+        px + pad > bar.x &&
+        px - pad < bar.x + bar.w &&
+        py + pad > bar.y &&
+        py - pad < bar.y + bar.h
+      ) {
+        return false;
+      }
+    }
+    for (const wp of whirlpools) {
+      if (
+        isHazardActive(wp) &&
+        Math.hypot(px - wp.x, py - wp.y) < wp.radius + pad
+      ) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  function evaluateSoftLock(dt) {
+    if (gameState.mode !== "playing") {
+      gameState.softLocked = false;
+      gameState.softLockTimer = 0;
+      return;
+    }
+
+    const unaligned = rigs.filter((r) => !r.aligned);
+    if (unaligned.length === 0) {
+      gameState.softLocked = false;
+      gameState.softLockTimer = 0;
+      return;
+    }
+
+    softLockCheckTimer -= dt;
+    if (softLockCheckTimer > 0) {
+      if (gameState.softLocked) gameState.softLockTimer += dt;
+      return;
+    }
+    softLockCheckTimer = 0.25;
+
+    const CELL = 24;
+    const COLS = Math.floor(CANVAS_WIDTH / CELL);
+    const ROWS = Math.floor(CANVAS_HEIGHT / CELL);
+    const visited = new Uint8Array(COLS * ROWS);
+
+    const startCol = Math.max(0, Math.min(COLS - 1, Math.floor(player.x / CELL)));
+    const startRow = Math.max(0, Math.min(ROWS - 1, Math.floor(player.y / CELL)));
+    const queue = [startRow * COLS + startCol];
+    visited[queue[0]] = 1;
+
+    let head = 0;
+    let canReachAnyUnaligned = false;
+
+    while (head < queue.length) {
+      const idx = queue[head++];
+      const col = idx % COLS;
+      const row = Math.floor(idx / COLS);
+      const wx = col * CELL + CELL * 0.5;
+      const wy = row * CELL + CELL * 0.5;
+
+      for (const rig of unaligned) {
+        if (Math.hypot(wx - rig.x, wy - rig.y) <= rig.interactRadius) {
+          canReachAnyUnaligned = true;
+          break;
+        }
+      }
+      if (canReachAnyUnaligned) break;
+
+      // Follow open Sky Portal warp conduits
+      for (const portal of skyPortals) {
+        if (!portal.warpTo) continue;
+        if (Math.hypot(wx - portal.x, wy - portal.y) <= portal.radius + CELL) {
+          const dCol = Math.max(0, Math.min(COLS - 1, Math.floor(portal.warpTo.x / CELL)));
+          const dRow = Math.max(0, Math.min(ROWS - 1, Math.floor(portal.warpTo.y / CELL)));
+          const dIdx = dRow * COLS + dCol;
+          if (!visited[dIdx]) {
+            visited[dIdx] = 1;
+            queue.push(dIdx);
+          }
+        }
+      }
+
+      const dirs = [
+        [1, 0],
+        [-1, 0],
+        [0, 1],
+        [0, -1],
+      ];
+      for (const [dc, dr] of dirs) {
+        const nc = col + dc;
+        const nr = row + dr;
+        if (nc < 0 || nc >= COLS || nr < 0 || nr >= ROWS) continue;
+        const nIdx = nr * COLS + nc;
+        if (visited[nIdx]) continue;
+        const nwx = nc * CELL + CELL * 0.5;
+        const nwy = nr * CELL + CELL * 0.5;
+        if (isCellWalkable(nwx, nwy)) {
+          visited[nIdx] = 1;
+          queue.push(nIdx);
+        }
+      }
+    }
+
+    if (!canReachAnyUnaligned) {
+      gameState.softLocked = true;
+      gameState.softLockTimer += 0.25;
+    } else {
+      gameState.softLocked = false;
+      gameState.softLockTimer = 0;
+    }
+  }
+
   function update(dt) {
     gameState.elapsedTime += dt;
     if (gameState.mode === "playing") {
@@ -1379,6 +1522,7 @@
     updatePlayer(dt);
     updateRigs(dt);
     updateSkyPortals(dt);
+    evaluateSoftLock(dt);
 
     if (hudModeEl) {
       hudModeEl.textContent =
@@ -2698,6 +2842,31 @@
     ctx.restore();
   }
 
+  function renderSoftLockBanner(ctx) {
+    if (!gameState.softLocked || gameState.mode !== "playing") return;
+    const pulse = 0.72 + Math.sin(gameState.elapsedTime * 6) * 0.28;
+    const label = "ROUTE SEALED — Press [R] for Quick Reset (or wait for High Tide)";
+    ctx.save();
+    ctx.font = "600 12px 'Segoe UI', system-ui, sans-serif";
+    const pillW = ctx.measureText(label).width + 32;
+    const px = CANVAS_WIDTH / 2;
+    const py = CANVAS_HEIGHT - 44;
+
+    ctx.fillStyle = "rgba(22, 12, 10, 0.9)";
+    ctx.strokeStyle = `rgba(255, 134, 88, ${pulse.toFixed(3)})`;
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.roundRect(px - pillW / 2, py - 15, pillW, 30, 999);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = "#ffd3b8";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(label, px, py + 0.5);
+    ctx.restore();
+  }
+
   function render(ctx) {
     ctx.save();
     ctx.translate(cameraShake.x, cameraShake.y);
@@ -2713,6 +2882,7 @@
     ctx.restore();
 
     renderDiegeticHud(ctx);
+    renderSoftLockBanner(ctx);
     renderLevelBanner(ctx);
   }
 
