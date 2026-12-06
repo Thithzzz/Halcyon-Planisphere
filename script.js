@@ -455,6 +455,22 @@
     return applyCollisionImpulse(nx, ny, obstacle.restitution ?? 0.5, contactX, contactY);
   }
 
+  function isNearAABB(box, margin) {
+    const closestX = Math.max(box.x, Math.min(player.x, box.x + box.w));
+    const closestY = Math.max(box.y, Math.min(player.y, box.y + box.h));
+    const dx = player.x - closestX;
+    const dy = player.y - closestY;
+    const r = player.radius + margin;
+    return dx * dx + dy * dy <= r * r;
+  }
+
+  function isNearCircle(obstacle, margin) {
+    const dx = player.x - obstacle.x;
+    const dy = player.y - obstacle.y;
+    const r = player.radius + obstacle.radius + margin;
+    return dx * dx + dy * dy <= r * r;
+  }
+
   function resolveCollisions() {
     player.braced = false;
     for (let iter = 0; iter < 3; iter++) {
@@ -466,6 +482,32 @@
       }
       for (const bumper of rockBumpers) {
         resolveCircleVsCircle(bumper);
+      }
+    }
+
+    if (!player.braced) {
+      const braceMargin = 3.5;
+      for (const wall of coveWalls) {
+        if (isNearAABB(wall, braceMargin)) {
+          player.braced = true;
+          break;
+        }
+      }
+      if (!player.braced) {
+        for (const stack of seaStacks) {
+          if (isNearCircle(stack, braceMargin)) {
+            player.braced = true;
+            break;
+          }
+        }
+      }
+      if (!player.braced) {
+        for (const bumper of rockBumpers) {
+          if (isNearCircle(bumper, braceMargin)) {
+            player.braced = true;
+            break;
+          }
+        }
       }
     }
   }
@@ -606,7 +648,34 @@
     }
 
     if (spinDelta !== 0) {
-      activeRig.maskAngle += spinDelta;
+      if (gameState.frictionMode === "high") {
+        // High-friction anchors the diver: full torque goes into the star-wheel
+        activeRig.maskAngle += spinDelta;
+        player.vx *= Math.exp(-14 * dt);
+        player.vy *= Math.exp(-14 * dt);
+      } else if (player.braced) {
+        // Zero-friction braced against a rock/wall: solid leverage into wheel
+        activeRig.maskAngle += spinDelta * 0.92;
+      } else {
+        // Zero-friction unbraced: reduced wheel torque + counter-rotation pushback on diver
+        const effectiveSpin = spinDelta * 0.42;
+        activeRig.maskAngle += effectiveSpin;
+
+        const dx = player.x - activeRig.x;
+        const dy = player.y - activeRig.y;
+        const dist = Math.hypot(dx, dy) || 1;
+        const rx = dx / dist;
+        const ry = dy / dist;
+        // Tangent unit vector for +angle (CW in screen space)
+        const tx = -ry;
+        const ty = rx;
+
+        // Pushback opposite to wheel rotation + slight radial drift
+        const recoilStrength = Math.abs(spinDelta) * 145;
+        const spinSign = Math.sign(spinDelta);
+        player.vx += (-tx * spinSign * recoilStrength) + rx * recoilStrength * 0.28;
+        player.vy += (-ty * spinSign * recoilStrength) + ry * recoilStrength * 0.28;
+      }
     }
   }
 
@@ -1102,7 +1171,18 @@
     ctx.setLineDash([]);
 
     // Contextual pill prompt above the rig
-    const label = `[Q / E] or Drag • ${rig.name}`;
+    let gripNote = "ANCHORED";
+    let pillBorder = "rgba(235, 194, 111, 0.65)";
+    if (gameState.frictionMode === "zero") {
+      if (player.braced) {
+        gripNote = "BRACED";
+        pillBorder = "rgba(116, 244, 255, 0.78)";
+      } else {
+        gripNote = "DRIFT RECOIL";
+        pillBorder = "rgba(255, 146, 102, 0.78)";
+      }
+    }
+    const label = `[Q / E] or Drag • ${rig.name} • ${gripNote}`;
     ctx.font = "600 11px 'Segoe UI', system-ui, sans-serif";
     const textW = ctx.measureText(label).width;
     const pillW = textW + 18;
@@ -1110,7 +1190,7 @@
     const py = -rig.radius - 26;
 
     ctx.fillStyle = "rgba(8, 20, 30, 0.88)";
-    ctx.strokeStyle = "rgba(235, 194, 111, 0.65)";
+    ctx.strokeStyle = pillBorder;
     ctx.lineWidth = 1.2;
     ctx.beginPath();
     ctx.roundRect(-pillW / 2, py - pillH / 2, pillW, pillH, 999);
