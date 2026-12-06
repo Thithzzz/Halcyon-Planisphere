@@ -151,6 +151,36 @@
     { x: 694, y: 394, radius: 21, restitution: 0.82, kind: "bumper" },
   ];
 
+  const eddyZones = [
+    {
+      x: 396,
+      y: 238,
+      w: 150,
+      h: 122,
+      fx: -320,
+      fy: 0,
+      label: "Ebb Channel",
+    },
+    {
+      x: 190,
+      y: 66,
+      w: 210,
+      h: 64,
+      fx: 240,
+      fy: 40,
+      label: "North Drift",
+    },
+    {
+      x: 540,
+      y: 468,
+      w: 215,
+      h: 64,
+      fx: -240,
+      fy: -35,
+      label: "South Undertow",
+    },
+  ];
+
   function createRig(
     id,
     x,
@@ -302,12 +332,30 @@
     return current + diff * t;
   }
 
+  function getEddyForceAt(x, y) {
+    let fx = 0;
+    let fy = 0;
+    const tideFactor = 0.55 + gameState.tideLevel * 0.75;
+    for (const zone of eddyZones) {
+      if (x >= zone.x && x <= zone.x + zone.w && y >= zone.y && y <= zone.y + zone.h) {
+        fx += zone.fx * tideFactor;
+        fy += zone.fy * tideFactor;
+      }
+    }
+    return { fx, fy };
+  }
+
   function updatePlayer(dt) {
     const { ix, iy, moving } = getMovementInput();
     const profile = FRICTION_PROFILES[gameState.frictionMode];
 
     player.ax = ix * profile.accel;
     player.ay = iy * profile.accel;
+
+    const eddyForce = getEddyForceAt(player.x, player.y);
+    const eddyScale = gameState.frictionMode === "zero" ? 1.35 : 0.75;
+    player.ax += eddyForce.fx * eddyScale;
+    player.ay += eddyForce.fy * eddyScale;
 
     player.vx += player.ax * dt;
     player.vy += player.ay * dt;
@@ -317,7 +365,13 @@
     player.vx *= damping;
     player.vy *= damping;
 
-    if (!moving && gameState.frictionMode === "high" && Math.hypot(player.vx, player.vy) < 4) {
+    if (
+      !moving &&
+      eddyForce.fx === 0 &&
+      eddyForce.fy === 0 &&
+      gameState.frictionMode === "high" &&
+      Math.hypot(player.vx, player.vy) < 4
+    ) {
       player.vx = 0;
       player.vy = 0;
     }
@@ -935,6 +989,48 @@
     ctx.restore();
   }
 
+  function renderEddyZones(ctx) {
+    const tideBoost = 0.6 + gameState.tideLevel * 0.65;
+    for (const zone of eddyZones) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.roundRect(zone.x, zone.y, zone.w, zone.h, 16);
+      ctx.fillStyle = "rgba(44, 178, 212, 0.08)";
+      ctx.fill();
+      ctx.strokeStyle = "rgba(74, 216, 242, 0.22)";
+      ctx.lineWidth = 1.2;
+      ctx.setLineDash([6, 6]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.clip();
+      const angle = Math.atan2(zone.fy, zone.fx);
+      const cx = zone.x + zone.w * 0.5;
+      const cy = zone.y + zone.h * 0.5;
+      const span = Math.hypot(zone.w, zone.h);
+
+      ctx.translate(cx, cy);
+      ctx.rotate(angle);
+
+      const flowSpeed = 58 * tideBoost;
+      const phase = (gameState.elapsedTime * flowSpeed) % 36;
+      ctx.strokeStyle = "rgba(116, 240, 255, 0.34)";
+      ctx.lineWidth = 1.8;
+
+      for (let row = -3; row <= 3; row++) {
+        const yOff = row * 22;
+        for (let xOff = -span * 0.6 + phase; xOff < span * 0.6; xOff += 36) {
+          ctx.beginPath();
+          ctx.moveTo(xOff - 10, yOff - 5);
+          ctx.lineTo(xOff, yOff);
+          ctx.lineTo(xOff - 10, yOff + 5);
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+    }
+  }
+
   function renderFrictionEffects(ctx) {
     // High-friction grainy silt ripples
     for (const r of siltRipples) {
@@ -1547,6 +1643,7 @@
     ctx.translate(cameraShake.x, cameraShake.y);
     renderBackground(ctx);
     renderTideShoreline(ctx);
+    renderEddyZones(ctx);
     renderCoveObstacles(ctx);
     renderRigs(ctx);
     renderFrictionEffects(ctx);
