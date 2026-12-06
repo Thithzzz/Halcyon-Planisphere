@@ -146,7 +146,8 @@
     starOffsets,
     edges,
     initialMaskAngle,
-    targetAngle
+    targetAngle,
+    linkedRigId = null
   ) {
     const cutouts = starOffsets.map((s) => {
       const starAngle = Math.atan2(s.dy, s.dx);
@@ -173,6 +174,7 @@
       targetAngle,
       cutoutAngles: cutouts.map((c) => c.angle),
       cutouts,
+      linkedRigId,
       aligned: false,
       lockProgress: 0,
       portalPulse: 0,
@@ -312,7 +314,8 @@
             [2, 0],
           ],
           -1.6,
-          0.4
+          0.4,
+          "obs-mid"
         ),
         createRig(
           "obs-mid",
@@ -330,7 +333,8 @@
             [2, 0],
           ],
           2.0,
-          -0.65
+          -0.65,
+          "obs-west"
         ),
         createRig(
           "obs-east",
@@ -899,15 +903,18 @@
       }
 
       if (spinDelta !== 0) {
+        let appliedSpin = 0;
         if (gameState.frictionMode === "high") {
-          activeRig.maskAngle += spinDelta;
+          appliedSpin = spinDelta;
+          activeRig.maskAngle += appliedSpin;
           player.vx *= Math.exp(-14 * dt);
           player.vy *= Math.exp(-14 * dt);
         } else if (player.braced) {
-          activeRig.maskAngle += spinDelta * 0.92;
+          appliedSpin = spinDelta * 0.92;
+          activeRig.maskAngle += appliedSpin;
         } else {
-          const effectiveSpin = spinDelta * 0.42;
-          activeRig.maskAngle += effectiveSpin;
+          appliedSpin = spinDelta * 0.42;
+          activeRig.maskAngle += appliedSpin;
 
           const dx = player.x - activeRig.x;
           const dy = player.y - activeRig.y;
@@ -921,6 +928,14 @@
           const spinSign = Math.sign(spinDelta);
           player.vx += (-tx * spinSign * recoilStrength) + rx * recoilStrength * 0.28;
           player.vy += (-ty * spinSign * recoilStrength) + ry * recoilStrength * 0.28;
+        }
+
+        // Tethered counter-rotation: paired rig rotates in reverse at half speed
+        if (activeRig.linkedRigId && appliedSpin !== 0) {
+          const linkedRig = rigs.find((r) => r.id === activeRig.linkedRigId);
+          if (linkedRig && !linkedRig.aligned) {
+            linkedRig.maskAngle -= appliedSpin * 0.5;
+          }
         }
       }
     } else {
@@ -1766,7 +1781,8 @@
         pillBorder = "rgba(255, 146, 102, 0.78)";
       }
     }
-    const label = `[Q / E] or Drag • ${rig.name} • ${gripNote}`;
+    const linkNote = activeRigLabelLink(rig);
+    const label = `[Q / E] or Drag • ${rig.name} • ${gripNote}${linkNote}`;
     ctx.font = "600 11px 'Segoe UI', system-ui, sans-serif";
     const textW = ctx.measureText(label).width;
     const pillW = textW + 18;
@@ -1788,7 +1804,64 @@
     ctx.restore();
   }
 
+  function activeRigLabelLink(rig) {
+    if (!rig.linkedRigId) return "";
+    const partner = rigs.find((r) => r.id === rig.linkedRigId);
+    if (!partner || partner.aligned) return "";
+    return ` • ⇄ ${partner.name} (-0.5x)`;
+  }
+
+  function renderRigTethers(ctx) {
+    const drawnPairs = new Set();
+    for (const rig of rigs) {
+      if (!rig.linkedRigId) continue;
+      const partner = rigs.find((r) => r.id === rig.linkedRigId);
+      if (!partner) continue;
+      const pairKey = [rig.id, partner.id].sort().join("::");
+      if (drawnPairs.has(pairKey)) continue;
+      drawnPairs.add(pairKey);
+
+      const bothLocked = rig.aligned && partner.aligned;
+      const oneLocked = rig.aligned || partner.aligned;
+      ctx.save();
+      ctx.strokeStyle = bothLocked
+        ? "rgba(255, 224, 138, 0.5)"
+        : oneLocked
+        ? "rgba(130, 220, 240, 0.28)"
+        : "rgba(224, 174, 88, 0.52)";
+      ctx.lineWidth = 2;
+      ctx.setLineDash([7, 7]);
+      ctx.lineDashOffset = -gameState.elapsedTime * 22;
+      ctx.beginPath();
+      const mx = (rig.x + partner.x) * 0.5;
+      const my = (rig.y + partner.y) * 0.5 - 38;
+      ctx.moveTo(rig.x, rig.y);
+      ctx.quadraticCurveTo(mx, my, partner.x, partner.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Midpoint counter-rotation emblem
+      const cx = 0.25 * rig.x + 0.5 * mx + 0.25 * partner.x;
+      const cy = 0.25 * rig.y + 0.5 * my + 0.25 * partner.y;
+      ctx.fillStyle = "rgba(10, 22, 33, 0.88)";
+      ctx.strokeStyle = "rgba(224, 174, 88, 0.72)";
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 11, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#f2cf84";
+      ctx.font = "700 11px ui-monospace, SFMono-Regular, Consolas, monospace";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("⇄", cx, cy + 0.5);
+      ctx.restore();
+    }
+  }
+
   function renderRigs(ctx) {
+    renderRigTethers(ctx);
     const activeRig = getActiveRig();
     for (const rig of rigs) {
       renderRigBase(ctx, rig);
