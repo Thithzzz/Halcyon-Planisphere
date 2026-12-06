@@ -27,9 +27,16 @@
   const siltRipples = [];
   const dustPuffs = [];
   const brineTrail = [];
+  const splashParticles = [];
   let rippleSpawnCooldown = 0;
   let dustSpawnCooldown = 0;
   let trailSpawnCooldown = 0;
+
+  const cameraShake = {
+    intensity: 0,
+    x: 0,
+    y: 0,
+  };
 
   const player = {
     x: 112,
@@ -44,6 +51,9 @@
     maxSpeed: 280,
     walkPhase: 0,
     braced: false,
+    impactSquash: 0,
+    stretchX: 1,
+    stretchY: 1,
   };
 
   const coveWalls = [
@@ -186,16 +196,47 @@
     updateFrictionEffects(dt, speed);
   }
 
-  function applyCollisionImpulse(nx, ny, restitution) {
+  function spawnSplash(x, y, nx, ny, impactSpeed) {
+    const count = Math.min(14, Math.max(4, Math.floor(impactSpeed / 26)));
+    const baseAngle = Math.atan2(ny, nx);
+    for (let i = 0; i < count; i++) {
+      const angle = baseAngle + (Math.random() - 0.5) * 1.9;
+      const spd = 45 + Math.random() * Math.min(165, impactSpeed * 0.65);
+      splashParticles.push({
+        x,
+        y,
+        vx: Math.cos(angle) * spd,
+        vy: Math.sin(angle) * spd,
+        radius: 1.8 + Math.random() * 2.4,
+        life: 0,
+        maxLife: 0.28 + Math.random() * 0.22,
+        isCyan: gameState.frictionMode === "zero",
+      });
+    }
+  }
+
+  function applyCollisionImpulse(nx, ny, restitution, contactX, contactY) {
     const vn = player.vx * nx + player.vy * ny;
     if (vn < 0) {
+      const impactSpeed = -vn;
       const effectiveRestitution =
         gameState.frictionMode === "zero"
           ? Math.max(restitution, 0.58)
           : restitution * 0.35;
       player.vx -= (1 + effectiveRestitution) * vn * nx;
       player.vy -= (1 + effectiveRestitution) * vn * ny;
-      return -vn;
+
+      if (impactSpeed > 65) {
+        spawnSplash(contactX, contactY, nx, ny, impactSpeed);
+        player.impactSquash = Math.min(0.28, impactSpeed / 560);
+        if (gameState.frictionMode === "zero" && impactSpeed > 125) {
+          cameraShake.intensity = Math.min(
+            9,
+            Math.max(cameraShake.intensity, (impactSpeed - 100) * 0.032)
+          );
+        }
+      }
+      return impactSpeed;
     }
     return 0;
   }
@@ -243,7 +284,9 @@
     player.x += nx * penetration;
     player.y += ny * penetration;
     player.braced = true;
-    return applyCollisionImpulse(nx, ny, restitution);
+    const contactX = player.x - nx * player.radius;
+    const contactY = player.y - ny * player.radius;
+    return applyCollisionImpulse(nx, ny, restitution, contactX, contactY);
   }
 
   function resolveCircleVsCircle(obstacle) {
@@ -262,7 +305,9 @@
     player.x += nx * penetration;
     player.y += ny * penetration;
     player.braced = true;
-    return applyCollisionImpulse(nx, ny, obstacle.restitution ?? 0.5);
+    const contactX = obstacle.x + nx * obstacle.radius;
+    const contactY = obstacle.y + ny * obstacle.radius;
+    return applyCollisionImpulse(nx, ny, obstacle.restitution ?? 0.5, contactX, contactY);
   }
 
   function resolveCollisions() {
@@ -343,6 +388,37 @@
       const t = brineTrail[i];
       t.life += dt;
       if (t.life >= t.maxLife) brineTrail.splice(i, 1);
+    }
+
+    for (let i = splashParticles.length - 1; i >= 0; i--) {
+      const sp = splashParticles[i];
+      sp.life += dt;
+      sp.x += sp.vx * dt;
+      sp.y += sp.vy * dt;
+      sp.vx *= Math.exp(-3.5 * dt);
+      sp.vy *= Math.exp(-3.5 * dt);
+      if (sp.life >= sp.maxLife) splashParticles.splice(i, 1);
+    }
+
+    // Velocity-based squash-and-stretch + impact squash recovery
+    const speedRatio = Math.min(1, speed / 390);
+    const velStretch = speedRatio * 0.22;
+    player.impactSquash = Math.max(0, player.impactSquash - dt * 1.8);
+    const targetStretchX = 1 + velStretch - player.impactSquash * 0.65;
+    const targetStretchY = 1 - velStretch * 0.5 + player.impactSquash * 0.55;
+    const smooth = Math.min(1, dt * 14);
+    player.stretchX += (targetStretchX - player.stretchX) * smooth;
+    player.stretchY += (targetStretchY - player.stretchY) * smooth;
+
+    // Decay screen shake smoothly
+    if (cameraShake.intensity > 0.05) {
+      cameraShake.x = (Math.random() * 2 - 1) * cameraShake.intensity;
+      cameraShake.y = (Math.random() * 2 - 1) * cameraShake.intensity;
+      cameraShake.intensity *= Math.exp(-12 * dt);
+    } else {
+      cameraShake.intensity = 0;
+      cameraShake.x = 0;
+      cameraShake.y = 0;
     }
   }
 
@@ -467,6 +543,18 @@
       ctx.stroke();
       ctx.restore();
     }
+
+    // Collision splash particles
+    for (const sp of splashParticles) {
+      const t = sp.life / sp.maxLife;
+      const alpha = (1 - t) * 0.85;
+      ctx.fillStyle = sp.isCyan
+        ? `rgba(148, 248, 255, ${alpha.toFixed(3)})`
+        : `rgba(218, 236, 245, ${alpha.toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(sp.x, sp.y, sp.radius * (1 - t * 0.4), 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
 
   function renderPlayer(ctx) {
@@ -480,6 +568,7 @@
     ctx.fill();
 
     ctx.rotate(player.facing);
+    ctx.scale(player.stretchX, player.stretchY);
 
     // Subtle headlamp cone in facing direction
     const beamGrad = ctx.createRadialGradient(8, 0, 2, 34, 0, 62);
@@ -634,10 +723,13 @@
   }
 
   function render(ctx) {
+    ctx.save();
+    ctx.translate(cameraShake.x, cameraShake.y);
     renderBackground(ctx);
     renderCoveObstacles(ctx);
     renderFrictionEffects(ctx);
     renderPlayer(ctx);
+    ctx.restore();
 
     ctx.save();
     ctx.fillStyle = "rgba(230, 238, 244, 0.55)";
