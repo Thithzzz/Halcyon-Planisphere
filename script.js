@@ -81,7 +81,24 @@
     { x: 694, y: 394, radius: 21, restitution: 0.82, kind: "bumper" },
   ];
 
-  function createRig(id, x, y, name, starOffsets, edges) {
+  function createRig(
+    id,
+    x,
+    y,
+    name,
+    starOffsets,
+    edges,
+    initialMaskAngle,
+    targetAngle
+  ) {
+    const cutouts = starOffsets.map((s) => {
+      const starAngle = Math.atan2(s.dy, s.dx);
+      return {
+        angle: starAngle - targetAngle,
+        dist: Math.hypot(s.dx, s.dy),
+        r: (s.r || 4.5) + 6.5,
+      };
+    });
     return {
       id,
       x,
@@ -95,8 +112,13 @@
         r: s.r || 4.2,
       })),
       edges,
+      maskAngle: initialMaskAngle,
+      targetAngle,
+      cutoutAngles: cutouts.map((c) => c.angle),
+      cutouts,
       aligned: false,
       lockProgress: 0,
+      portalPulse: 0,
     };
   }
 
@@ -115,7 +137,9 @@
         [0, 1],
         [1, 2],
         [2, 0],
-      ]
+      ],
+      1.35,
+      0.25
     ),
     createRig(
       "east-rig",
@@ -131,7 +155,9 @@
         [0, 1],
         [1, 2],
         [2, 0],
-      ]
+      ],
+      -1.1,
+      0.85
     ),
   ];
 
@@ -860,9 +886,102 @@
     ctx.restore();
   }
 
+  const maskBufferCanvas = document.createElement("canvas");
+  maskBufferCanvas.width = 140;
+  maskBufferCanvas.height = 140;
+  const maskBufferCtx = maskBufferCanvas.getContext("2d");
+
+  function renderRigMask(ctx, rig) {
+    const half = maskBufferCanvas.width / 2;
+    const mctx = maskBufferCtx;
+    mctx.clearRect(0, 0, maskBufferCanvas.width, maskBufferCanvas.height);
+
+    mctx.save();
+    mctx.translate(half, half);
+    mctx.rotate(rig.maskAngle);
+
+    // Semi-opaque slate-and-brass wheel plate
+    const plateGrad = mctx.createRadialGradient(-10, -10, 6, 0, 0, rig.radius - 3);
+    plateGrad.addColorStop(0, "rgba(31, 49, 63, 0.92)");
+    plateGrad.addColorStop(0.7, "rgba(21, 35, 47, 0.93)");
+    plateGrad.addColorStop(1, "rgba(15, 25, 34, 0.95)");
+    mctx.fillStyle = plateGrad;
+    mctx.beginPath();
+    mctx.arc(0, 0, rig.radius - 3, 0, Math.PI * 2);
+    mctx.fill();
+
+    // Subtle astrolabe spokes & inner brass ring on plate
+    mctx.strokeStyle = "rgba(212, 162, 76, 0.32)";
+    mctx.lineWidth = 1.2;
+    mctx.beginPath();
+    mctx.arc(0, 0, rig.radius * 0.62, 0, Math.PI * 2);
+    mctx.stroke();
+
+    for (let i = 0; i < 4; i++) {
+      const a = (i * Math.PI) / 2;
+      mctx.beginPath();
+      mctx.moveTo(Math.cos(a) * 10, Math.sin(a) * 10);
+      mctx.lineTo(Math.cos(a) * (rig.radius - 6), Math.sin(a) * (rig.radius - 6));
+      mctx.stroke();
+    }
+
+    // Punch circular cutout windows using destination-out
+    mctx.globalCompositeOperation = "destination-out";
+    for (const c of rig.cutouts) {
+      const cx = Math.cos(c.angle) * c.dist;
+      const cy = Math.sin(c.angle) * c.dist;
+      mctx.beginPath();
+      mctx.arc(cx, cy, c.r, 0, Math.PI * 2);
+      mctx.fill();
+    }
+    mctx.restore();
+
+    // Composite punched star-wheel mask over rig base
+    ctx.save();
+    ctx.translate(rig.x, rig.y);
+    ctx.drawImage(maskBufferCanvas, -half, -half);
+
+    // Brass bezels around cutouts + center spindle + alignment notch
+    ctx.rotate(rig.maskAngle);
+    for (const c of rig.cutouts) {
+      const cx = Math.cos(c.angle) * c.dist;
+      const cy = Math.sin(c.angle) * c.dist;
+      ctx.strokeStyle = rig.aligned ? "#ffe292" : "#c79744";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(cx, cy, c.r, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Wheel rim & pointer notch at maskAngle = 0
+    ctx.strokeStyle = "#d9aa52";
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.arc(0, 0, rig.radius - 3.5, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Center brass hub
+    ctx.fillStyle = "#c79744";
+    ctx.beginPath();
+    ctx.arc(0, 0, 7, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "#5c3f14";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    // Brass indicator pip on outer edge
+    ctx.fillStyle = "#f7d586";
+    ctx.beginPath();
+    ctx.arc(rig.radius - 4, 0, 3.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  }
+
   function renderRigs(ctx) {
     for (const rig of rigs) {
       renderRigBase(ctx, rig);
+      renderRigMask(ctx, rig);
     }
   }
 
