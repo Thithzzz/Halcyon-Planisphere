@@ -32,18 +32,44 @@
   let trailSpawnCooldown = 0;
 
   const player = {
-    x: CANVAS_WIDTH * 0.5,
-    y: CANVAS_HEIGHT * 0.5,
+    x: 112,
+    y: 300,
     vx: 0,
     vy: 0,
     ax: 0,
     ay: 0,
     radius: 17,
-    facing: -Math.PI / 2,
+    facing: 0,
     accel: 1450,
     maxSpeed: 280,
     walkPhase: 0,
+    braced: false,
   };
+
+  const coveWalls = [
+    // Perimeter cliffs
+    { x: 0, y: 0, w: CANVAS_WIDTH, h: 24, kind: "perimeter" },
+    { x: 0, y: CANVAS_HEIGHT - 24, w: CANVAS_WIDTH, h: 24, kind: "perimeter" },
+    { x: 0, y: 0, w: 24, h: CANVAS_HEIGHT, kind: "perimeter" },
+    { x: CANVAS_WIDTH - 24, y: 0, w: 24, h: CANVAS_HEIGHT, kind: "perimeter" },
+    // Interior cove promontories forming central channel
+    { x: 446, y: 24, w: 48, h: 174, kind: "cliff" },
+    { x: 446, y: 398, w: 48, h: 178, kind: "cliff" },
+  ];
+
+  const seaStacks = [
+    { x: 138, y: 138, radius: 32, restitution: 0.42, kind: "seastack" },
+    { x: 340, y: 468, radius: 28, restitution: 0.42, kind: "seastack" },
+    { x: 615, y: 128, radius: 30, restitution: 0.42, kind: "seastack" },
+    { x: 825, y: 458, radius: 34, restitution: 0.42, kind: "seastack" },
+  ];
+
+  const rockBumpers = [
+    { x: 258, y: 196, radius: 20, restitution: 0.82, kind: "bumper" },
+    { x: 258, y: 404, radius: 20, restitution: 0.82, kind: "bumper" },
+    { x: 694, y: 206, radius: 21, restitution: 0.82, kind: "bumper" },
+    { x: 694, y: 394, radius: 21, restitution: 0.82, kind: "bumper" },
+  ];
 
   const FRICTION_PROFILES = {
     high: {
@@ -146,10 +172,7 @@
     player.x += player.vx * dt;
     player.y += player.vy * dt;
 
-    // Keep within canvas bounds
-    const pad = player.radius + 16;
-    player.x = Math.max(pad, Math.min(CANVAS_WIDTH - pad, player.x));
-    player.y = Math.max(pad, Math.min(CANVAS_HEIGHT - pad, player.y));
+    resolveCollisions();
 
     if (moving) {
       const targetAngle = Math.atan2(iy, ix);
@@ -161,6 +184,100 @@
     }
 
     updateFrictionEffects(dt, speed);
+  }
+
+  function applyCollisionImpulse(nx, ny, restitution) {
+    const vn = player.vx * nx + player.vy * ny;
+    if (vn < 0) {
+      const effectiveRestitution =
+        gameState.frictionMode === "zero"
+          ? Math.max(restitution, 0.58)
+          : restitution * 0.35;
+      player.vx -= (1 + effectiveRestitution) * vn * nx;
+      player.vy -= (1 + effectiveRestitution) * vn * ny;
+      return -vn;
+    }
+    return 0;
+  }
+
+  function resolveCircleVsAABB(box, restitution = 0.35) {
+    const closestX = Math.max(box.x, Math.min(player.x, box.x + box.w));
+    const closestY = Math.max(box.y, Math.min(player.y, box.y + box.h));
+    const dx = player.x - closestX;
+    const dy = player.y - closestY;
+    const distSq = dx * dx + dy * dy;
+
+    if (distSq >= player.radius * player.radius) return 0;
+
+    let nx = 0;
+    let ny = 0;
+    let penetration = 0;
+
+    if (distSq > 1e-6) {
+      const dist = Math.sqrt(distSq);
+      nx = dx / dist;
+      ny = dy / dist;
+      penetration = player.radius - dist;
+    } else {
+      // Center is inside AABB: push out along nearest edge
+      const left = player.x - box.x;
+      const right = box.x + box.w - player.x;
+      const top = player.y - box.y;
+      const bottom = box.y + box.h - player.y;
+      const minEdge = Math.min(left, right, top, bottom);
+      if (minEdge === left) {
+        nx = -1;
+        penetration = left + player.radius;
+      } else if (minEdge === right) {
+        nx = 1;
+        penetration = right + player.radius;
+      } else if (minEdge === top) {
+        ny = -1;
+        penetration = top + player.radius;
+      } else {
+        ny = 1;
+        penetration = bottom + player.radius;
+      }
+    }
+
+    player.x += nx * penetration;
+    player.y += ny * penetration;
+    player.braced = true;
+    return applyCollisionImpulse(nx, ny, restitution);
+  }
+
+  function resolveCircleVsCircle(obstacle) {
+    const dx = player.x - obstacle.x;
+    const dy = player.y - obstacle.y;
+    const minDist = player.radius + obstacle.radius;
+    const distSq = dx * dx + dy * dy;
+
+    if (distSq >= minDist * minDist) return 0;
+
+    const dist = Math.sqrt(distSq) || 0.001;
+    const nx = dx / dist;
+    const ny = dy / dist;
+    const penetration = minDist - dist;
+
+    player.x += nx * penetration;
+    player.y += ny * penetration;
+    player.braced = true;
+    return applyCollisionImpulse(nx, ny, obstacle.restitution ?? 0.5);
+  }
+
+  function resolveCollisions() {
+    player.braced = false;
+    for (let iter = 0; iter < 3; iter++) {
+      for (const wall of coveWalls) {
+        resolveCircleVsAABB(wall, 0.38);
+      }
+      for (const stack of seaStacks) {
+        resolveCircleVsCircle(stack);
+      }
+      for (const bumper of rockBumpers) {
+        resolveCircleVsCircle(bumper);
+      }
+    }
   }
 
   function updateFrictionEffects(dt, speed) {
@@ -419,8 +536,106 @@
     ctx.restore();
   }
 
+  function renderCoveObstacles(ctx) {
+    // Cove cliffs & interior walls
+    for (const wall of coveWalls) {
+      ctx.save();
+      const grad = ctx.createLinearGradient(wall.x, wall.y, wall.x + wall.w, wall.y + wall.h);
+      grad.addColorStop(0, "#243542");
+      grad.addColorStop(1, "#16222c");
+      ctx.fillStyle = grad;
+      ctx.strokeStyle = "#486578";
+      ctx.lineWidth = 2;
+      if (wall.kind === "perimeter") {
+        ctx.fillRect(wall.x, wall.y, wall.w, wall.h);
+        ctx.strokeRect(wall.x + 1, wall.y + 1, wall.w - 2, wall.h - 2);
+      } else {
+        ctx.beginPath();
+        ctx.roundRect(wall.x, wall.y, wall.w, wall.h, 12);
+        ctx.fill();
+        ctx.stroke();
+        // Wet shoreline rim
+        ctx.strokeStyle = "rgba(118, 206, 232, 0.18)";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.roundRect(wall.x - 3, wall.y - 3, wall.w + 6, wall.h + 6, 14);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // Circular sea-stacks
+    for (const stack of seaStacks) {
+      ctx.save();
+      // Foam collar
+      ctx.strokeStyle = "rgba(148, 224, 240, 0.22)";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(stack.x, stack.y, stack.radius + 5, 0, Math.PI * 2);
+      ctx.stroke();
+
+      const rockGrad = ctx.createRadialGradient(
+        stack.x - stack.radius * 0.28,
+        stack.y - stack.radius * 0.28,
+        4,
+        stack.x,
+        stack.y,
+        stack.radius
+      );
+      rockGrad.addColorStop(0, "#4e6778");
+      rockGrad.addColorStop(0.65, "#283945");
+      rockGrad.addColorStop(1, "#152028");
+      ctx.fillStyle = rockGrad;
+      ctx.beginPath();
+      ctx.arc(stack.x, stack.y, stack.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#627f91";
+      ctx.lineWidth = 1.8;
+      ctx.stroke();
+
+      // Inner plateau ring
+      ctx.strokeStyle = "rgba(218, 198, 154, 0.22)";
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(stack.x, stack.y, stack.radius * 0.56, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Rounded rock bumpers
+    for (const bumper of rockBumpers) {
+      ctx.save();
+      ctx.strokeStyle = "rgba(118, 228, 214, 0.28)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(bumper.x, bumper.y, bumper.radius + 3.5, 0, Math.PI * 2);
+      ctx.stroke();
+
+      const bGrad = ctx.createRadialGradient(
+        bumper.x - 5,
+        bumper.y - 5,
+        2,
+        bumper.x,
+        bumper.y,
+        bumper.radius
+      );
+      bGrad.addColorStop(0, "#5e807d");
+      bGrad.addColorStop(0.65, "#2f4a4d");
+      bGrad.addColorStop(1, "#192a2e");
+      ctx.fillStyle = bGrad;
+      ctx.beginPath();
+      ctx.arc(bumper.x, bumper.y, bumper.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#7ab5a6";
+      ctx.lineWidth = 1.8;
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
   function render(ctx) {
     renderBackground(ctx);
+    renderCoveObstacles(ctx);
     renderFrictionEffects(ctx);
     renderPlayer(ctx);
 
