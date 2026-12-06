@@ -609,6 +609,20 @@
     }
   }
 
+  const ALIGN_TOLERANCE = 0.22;
+  const LOCK_DURATION = 0.4;
+
+  function normalizeAngleDiff(a, b) {
+    let diff = a - b;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    return diff;
+  }
+
+  function isRigWithinTolerance(rig) {
+    return Math.abs(normalizeAngleDiff(rig.maskAngle, rig.targetAngle)) <= ALIGN_TOLERANCE;
+  }
+
   function getActiveRig() {
     let closest = null;
     let bestDist = Infinity;
@@ -624,57 +638,68 @@
 
   function updateRigs(dt) {
     const activeRig = getActiveRig();
-    if (!activeRig || activeRig.aligned) {
-      pointer.angularDelta = 0;
-      return;
-    }
+    if (activeRig && !activeRig.aligned) {
+      let spinInput = 0;
+      if (keys.has("KeyE")) spinInput += 1;
+      if (keys.has("KeyQ")) spinInput -= 1;
 
-    let spinInput = 0;
-    if (keys.has("KeyE")) spinInput += 1;
-    if (keys.has("KeyQ")) spinInput -= 1;
+      const wheelSpeed = 2.05; // rad/s
+      let spinDelta = spinInput * wheelSpeed * dt;
 
-    const wheelSpeed = 2.05; // rad/s
-    let spinDelta = spinInput * wheelSpeed * dt;
-
-    if (pointer.down) {
-      if (pointer.dragged && Math.abs(pointer.angularDelta) > 1e-4) {
-        spinDelta += pointer.angularDelta;
-        pointer.angularDelta = 0;
-      } else if (!pointer.dragged) {
-        // Left click = CCW (-1), Right click = CW (+1)
-        const dir = pointer.button === 2 ? 1 : -1;
-        spinDelta += dir * wheelSpeed * dt;
+      if (pointer.down) {
+        if (pointer.dragged && Math.abs(pointer.angularDelta) > 1e-4) {
+          spinDelta += pointer.angularDelta;
+          pointer.angularDelta = 0;
+        } else if (!pointer.dragged) {
+          const dir = pointer.button === 2 ? 1 : -1;
+          spinDelta += dir * wheelSpeed * dt;
+        }
       }
+
+      if (spinDelta !== 0) {
+        if (gameState.frictionMode === "high") {
+          activeRig.maskAngle += spinDelta;
+          player.vx *= Math.exp(-14 * dt);
+          player.vy *= Math.exp(-14 * dt);
+        } else if (player.braced) {
+          activeRig.maskAngle += spinDelta * 0.92;
+        } else {
+          const effectiveSpin = spinDelta * 0.42;
+          activeRig.maskAngle += effectiveSpin;
+
+          const dx = player.x - activeRig.x;
+          const dy = player.y - activeRig.y;
+          const dist = Math.hypot(dx, dy) || 1;
+          const rx = dx / dist;
+          const ry = dy / dist;
+          const tx = -ry;
+          const ty = rx;
+
+          const recoilStrength = Math.abs(spinDelta) * 145;
+          const spinSign = Math.sign(spinDelta);
+          player.vx += (-tx * spinSign * recoilStrength) + rx * recoilStrength * 0.28;
+          player.vy += (-ty * spinSign * recoilStrength) + ry * recoilStrength * 0.28;
+        }
+      }
+    } else {
+      pointer.angularDelta = 0;
     }
 
-    if (spinDelta !== 0) {
-      if (gameState.frictionMode === "high") {
-        // High-friction anchors the diver: full torque goes into the star-wheel
-        activeRig.maskAngle += spinDelta;
-        player.vx *= Math.exp(-14 * dt);
-        player.vy *= Math.exp(-14 * dt);
-      } else if (player.braced) {
-        // Zero-friction braced against a rock/wall: solid leverage into wheel
-        activeRig.maskAngle += spinDelta * 0.92;
+    for (const rig of rigs) {
+      if (rig.aligned) {
+        rig.lockProgress = LOCK_DURATION;
+        continue;
+      }
+      if (isRigWithinTolerance(rig)) {
+        rig.lockProgress = Math.min(LOCK_DURATION, rig.lockProgress + dt);
+        if (rig.lockProgress >= LOCK_DURATION) {
+          rig.maskAngle = rig.targetAngle;
+          rig.aligned = true;
+          cameraShake.intensity = Math.max(cameraShake.intensity, 4.2);
+          spawnSplash(rig.x, rig.y, 0, -1, 180);
+        }
       } else {
-        // Zero-friction unbraced: reduced wheel torque + counter-rotation pushback on diver
-        const effectiveSpin = spinDelta * 0.42;
-        activeRig.maskAngle += effectiveSpin;
-
-        const dx = player.x - activeRig.x;
-        const dy = player.y - activeRig.y;
-        const dist = Math.hypot(dx, dy) || 1;
-        const rx = dx / dist;
-        const ry = dy / dist;
-        // Tangent unit vector for +angle (CW in screen space)
-        const tx = -ry;
-        const ty = rx;
-
-        // Pushback opposite to wheel rotation + slight radial drift
-        const recoilStrength = Math.abs(spinDelta) * 145;
-        const spinSign = Math.sign(spinDelta);
-        player.vx += (-tx * spinSign * recoilStrength) + rx * recoilStrength * 0.28;
-        player.vy += (-ty * spinSign * recoilStrength) + ry * recoilStrength * 0.28;
+        rig.lockProgress = Math.max(0, rig.lockProgress - dt * 1.4);
       }
     }
   }
@@ -1003,9 +1028,14 @@
     ctx.arc(0, 0, rig.radius, 0, Math.PI * 2);
     ctx.fill();
 
+    const nearTarget = isRigWithinTolerance(rig);
+    const lit = rig.aligned || nearTarget;
+
     // Etched star lines on tidepool floor
-    ctx.strokeStyle = "rgba(145, 205, 232, 0.28)";
-    ctx.lineWidth = 1.4;
+    ctx.strokeStyle = lit
+      ? "rgba(255, 224, 130, 0.72)"
+      : "rgba(145, 205, 232, 0.28)";
+    ctx.lineWidth = lit ? 2.1 : 1.4;
     for (const [a, b] of rig.edges) {
       const sa = rig.stars[a];
       const sb = rig.stars[b];
@@ -1019,19 +1049,59 @@
     for (let i = 0; i < rig.stars.length; i++) {
       const star = rig.stars[i];
       const twinkle = 0.78 + Math.sin(gameState.elapsedTime * 3.2 + i * 1.9) * 0.22;
-      const glow = ctx.createRadialGradient(star.dx, star.dy, 1, star.dx, star.dy, star.r * 3.1);
-      glow.addColorStop(0, `rgba(255, 240, 178, ${(0.9 * twinkle).toFixed(3)})`);
-      glow.addColorStop(0.45, `rgba(122, 224, 255, ${(0.35 * twinkle).toFixed(3)})`);
+      const glowRadius = lit ? star.r * 4.4 : star.r * 3.1;
+      const glow = ctx.createRadialGradient(star.dx, star.dy, 1, star.dx, star.dy, glowRadius);
+      glow.addColorStop(
+        0,
+        lit
+          ? `rgba(255, 248, 204, ${(1.0 * twinkle).toFixed(3)})`
+          : `rgba(255, 240, 178, ${(0.85 * twinkle).toFixed(3)})`
+      );
+      glow.addColorStop(
+        0.45,
+        lit
+          ? "rgba(255, 208, 102, 0.55)"
+          : `rgba(122, 224, 255, ${(0.32 * twinkle).toFixed(3)})`
+      );
       glow.addColorStop(1, "rgba(122, 224, 255, 0)");
       ctx.fillStyle = glow;
       ctx.beginPath();
-      ctx.arc(star.dx, star.dy, star.r * 3.1, 0, Math.PI * 2);
+      ctx.arc(star.dx, star.dy, glowRadius, 0, Math.PI * 2);
       ctx.fill();
 
-      ctx.fillStyle = "#fff5cc";
+      ctx.fillStyle = lit ? "#ffffff" : "#fff5cc";
       ctx.beginPath();
-      ctx.arc(star.dx, star.dy, star.r * 0.65, 0, Math.PI * 2);
+      ctx.arc(star.dx, star.dy, star.r * (lit ? 0.85 : 0.65), 0, Math.PI * 2);
       ctx.fill();
+    }
+
+    // Target alignment jewel on outer brass ring
+    const tx = Math.cos(rig.targetAngle) * (rig.radius + 3);
+    const ty = Math.sin(rig.targetAngle) * (rig.radius + 3);
+    ctx.fillStyle = lit ? "#ffe89e" : "#78c8df";
+    ctx.beginPath();
+    ctx.arc(tx, ty, 4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "#112230";
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+
+    // 0.4s lock-in progress arc
+    if (rig.lockProgress > 0 && !rig.aligned) {
+      const ratio = Math.min(1, rig.lockProgress / LOCK_DURATION);
+      ctx.strokeStyle = "#ffe596";
+      ctx.lineWidth = 4;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.arc(
+        0,
+        0,
+        rig.radius + 8.5,
+        -Math.PI / 2,
+        -Math.PI / 2 + ratio * Math.PI * 2
+      );
+      ctx.stroke();
+      ctx.lineCap = "butt";
     }
 
     // Brass astrolabe outer ring
