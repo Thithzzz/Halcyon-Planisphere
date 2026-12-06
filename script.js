@@ -8,6 +8,7 @@
   const canvas = document.getElementById("gameCanvas");
   const ctx = canvas.getContext("2d");
   const hudModeEl = document.getElementById("hudMode");
+  const hudTideEl = document.getElementById("hudTide");
   const hudPortalsEl = document.getElementById("hudPortals");
   const hudLevelEl = document.getElementById("hudLevel");
 
@@ -17,6 +18,7 @@
     tideTimer: 0,
     tidePeriod: 28,
     tideLevel: 0,
+    tideReceding: true,
     levelIndex: 0,
     portalsOpened: 0,
     totalPortals: 2,
@@ -764,8 +766,17 @@
     }
   }
 
+  function updateTideCycle(dt) {
+    gameState.tideTimer = (gameState.tideTimer + dt) % gameState.tidePeriod;
+    const phase = (gameState.tideTimer / gameState.tidePeriod) * Math.PI * 2;
+    // 0.0 = high tide, 1.0 = full receding low tide
+    gameState.tideLevel = 0.5 - 0.5 * Math.cos(phase);
+    gameState.tideReceding = Math.sin(phase) >= 0;
+  }
+
   function update(dt) {
     gameState.elapsedTime += dt;
+    updateTideCycle(dt);
     updatePlayer(dt);
     updateRigs(dt);
     updateSkyPortals(dt);
@@ -777,6 +788,15 @@
         "zero-friction",
         gameState.frictionMode === "zero"
       );
+    }
+    if (hudTideEl) {
+      const pct = Math.round(gameState.tideLevel * 100);
+      let phaseLabel = "HIGH";
+      if (gameState.tideLevel >= 0.65) phaseLabel = "LOW";
+      else if (gameState.tideLevel > 0.15) {
+        phaseLabel = gameState.tideReceding ? "EBBING" : "RISING";
+      }
+      hudTideEl.textContent = `${pct}% ${phaseLabel}`;
     }
     if (hudPortalsEl) {
       hudPortalsEl.textContent = `${gameState.portalsOpened} / ${rigs.length}`;
@@ -819,6 +839,99 @@
       );
       ctx.stroke();
     }
+    ctx.restore();
+  }
+
+  function renderTideShoreline(ctx) {
+    const tide = gameState.tideLevel;
+    const shelf = 6 + tide * 34;
+
+    ctx.save();
+    // Exposed damp coastal shelf pulling inward from perimeter as tide recedes
+    ctx.strokeStyle = `rgba(176, 152, 114, ${(0.12 + tide * 0.28).toFixed(3)})`;
+    ctx.lineWidth = shelf;
+    ctx.strokeRect(
+      24 + shelf * 0.5,
+      24 + shelf * 0.5,
+      CANVAS_WIDTH - 48 - shelf,
+      CANVAS_HEIGHT - 48 - shelf
+    );
+
+    // Animated receding shoreline foam line
+    const foamInset = 24 + shelf + Math.sin(gameState.elapsedTime * 2.2) * 2.2;
+    ctx.strokeStyle = `rgba(170, 232, 246, ${(0.18 + tide * 0.16).toFixed(3)})`;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.roundRect(
+      foamInset,
+      foamInset,
+      CANVAS_WIDTH - foamInset * 2,
+      CANVAS_HEIGHT - foamInset * 2,
+      14
+    );
+    ctx.stroke();
+
+    // Receding tide shelves around interior cliffs & sea-stacks
+    for (const wall of coveWalls) {
+      if (wall.kind === "perimeter") continue;
+      const expand = 4 + tide * 18;
+      ctx.fillStyle = `rgba(130, 114, 88, ${(0.12 + tide * 0.24).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.roundRect(
+        wall.x - expand,
+        wall.y - expand,
+        wall.w + expand * 2,
+        wall.h + expand * 2,
+        14 + expand * 0.4
+      );
+      ctx.fill();
+    }
+
+    for (const stack of seaStacks) {
+      const shelfR = stack.radius + 5 + tide * 15;
+      ctx.fillStyle = `rgba(126, 112, 88, ${(0.14 + tide * 0.22).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(stack.x, stack.y, shelfR, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function renderMoonTideDial(ctx) {
+    const cx = CANVAS_WIDTH - 54;
+    const cy = 54;
+    const r = 20;
+    const tide = gameState.tideLevel;
+
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.fillStyle = "rgba(8, 19, 28, 0.78)";
+    ctx.strokeStyle =
+      tide >= 0.65 ? "rgba(255, 138, 98, 0.8)" : "rgba(235, 194, 111, 0.55)";
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.arc(0, 0, r + 5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = "#162938";
+    ctx.beginPath();
+    ctx.arc(0, 0, r - 4, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(0, 0, r - 4, 0, Math.PI * 2);
+    ctx.clip();
+    const fillHeight = (1 - tide) * (r - 4) * 2;
+    ctx.fillStyle = tide >= 0.65 ? "#f5be7a" : "#bfefff";
+    ctx.fillRect(-(r - 4), r - 4 - fillHeight, (r - 4) * 2, fillHeight);
+    ctx.restore();
+
+    ctx.fillStyle = "rgba(230, 238, 244, 0.75)";
+    ctx.font = "600 9px ui-monospace, SFMono-Regular, Consolas, monospace";
+    ctx.textAlign = "center";
+    ctx.fillText(`TIDE ${Math.round(tide * 100)}%`, 0, r + 16);
     ctx.restore();
   }
 
@@ -1433,12 +1546,15 @@
     ctx.save();
     ctx.translate(cameraShake.x, cameraShake.y);
     renderBackground(ctx);
+    renderTideShoreline(ctx);
     renderCoveObstacles(ctx);
     renderRigs(ctx);
     renderFrictionEffects(ctx);
     renderPlayer(ctx);
     renderSkyPortals(ctx);
     ctx.restore();
+
+    renderMoonTideDial(ctx);
 
     ctx.save();
     ctx.fillStyle = "rgba(230, 238, 244, 0.55)";
