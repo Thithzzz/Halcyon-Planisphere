@@ -126,60 +126,15 @@
     stretchY: 1,
   };
 
-  const coveWalls = [
-    // Perimeter cliffs
-    { x: 0, y: 0, w: CANVAS_WIDTH, h: 24, kind: "perimeter" },
-    { x: 0, y: CANVAS_HEIGHT - 24, w: CANVAS_WIDTH, h: 24, kind: "perimeter" },
-    { x: 0, y: 0, w: 24, h: CANVAS_HEIGHT, kind: "perimeter" },
-    { x: CANVAS_WIDTH - 24, y: 0, w: 24, h: CANVAS_HEIGHT, kind: "perimeter" },
-    // Interior cove promontories forming central channel
-    { x: 446, y: 24, w: 48, h: 174, kind: "cliff" },
-    { x: 446, y: 398, w: 48, h: 178, kind: "cliff" },
-  ];
+  const TIDE_HAZARD_THRESHOLD = 0.65;
 
-  const seaStacks = [
-    { x: 138, y: 138, radius: 32, restitution: 0.42, kind: "seastack" },
-    { x: 340, y: 468, radius: 28, restitution: 0.42, kind: "seastack" },
-    { x: 615, y: 128, radius: 30, restitution: 0.42, kind: "seastack" },
-    { x: 825, y: 458, radius: 34, restitution: 0.42, kind: "seastack" },
-  ];
-
-  const rockBumpers = [
-    { x: 258, y: 196, radius: 20, restitution: 0.82, kind: "bumper" },
-    { x: 258, y: 404, radius: 20, restitution: 0.82, kind: "bumper" },
-    { x: 694, y: 206, radius: 21, restitution: 0.82, kind: "bumper" },
-    { x: 694, y: 394, radius: 21, restitution: 0.82, kind: "bumper" },
-  ];
-
-  const eddyZones = [
-    {
-      x: 396,
-      y: 238,
-      w: 150,
-      h: 122,
-      fx: -320,
-      fy: 0,
-      label: "Ebb Channel",
-    },
-    {
-      x: 190,
-      y: 66,
-      w: 210,
-      h: 64,
-      fx: 240,
-      fy: 40,
-      label: "North Drift",
-    },
-    {
-      x: 540,
-      y: 468,
-      w: 215,
-      h: 64,
-      fx: -240,
-      fy: -35,
-      label: "South Undertow",
-    },
-  ];
+  const coveWalls = [];
+  const seaStacks = [];
+  const rockBumpers = [];
+  const eddyZones = [];
+  const sandbars = [];
+  const whirlpools = [];
+  const rigs = [];
 
   function createRig(
     id,
@@ -222,44 +177,220 @@
     };
   }
 
-  const rigs = [
-    createRig(
-      "west-rig",
-      258,
-      300,
-      "Lyra Tide",
-      [
-        { dx: 30, dy: -8, r: 4.5 },
-        { dx: -12, dy: 28, r: 4.2 },
-        { dx: -26, dy: -16, r: 4.8 },
+  const LEVELS = [
+    {
+      name: "Crescent Shallows",
+      playerStart: { x: 112, y: 300 },
+      tidePeriod: 28,
+      walls: [
+        { x: 0, y: 0, w: CANVAS_WIDTH, h: 24, kind: "perimeter" },
+        { x: 0, y: CANVAS_HEIGHT - 24, w: CANVAS_WIDTH, h: 24, kind: "perimeter" },
+        { x: 0, y: 0, w: 24, h: CANVAS_HEIGHT, kind: "perimeter" },
+        { x: CANVAS_WIDTH - 24, y: 0, w: 24, h: CANVAS_HEIGHT, kind: "perimeter" },
+        { x: 446, y: 24, w: 48, h: 174, kind: "cliff" },
+        { x: 446, y: 398, w: 48, h: 178, kind: "cliff" },
       ],
-      [
-        [0, 1],
-        [1, 2],
-        [2, 0],
+      seaStacks: [
+        { x: 138, y: 138, radius: 32, restitution: 0.42, kind: "seastack" },
+        { x: 340, y: 468, radius: 28, restitution: 0.42, kind: "seastack" },
+        { x: 615, y: 128, radius: 30, restitution: 0.42, kind: "seastack" },
+        { x: 825, y: 458, radius: 34, restitution: 0.42, kind: "seastack" },
       ],
-      1.35,
-      0.25
-    ),
-    createRig(
-      "east-rig",
-      694,
-      300,
-      "Pelagia Crown",
-      [
-        { dx: 0, dy: -31, r: 4.8 },
-        { dx: 29, dy: 12, r: 4.2 },
-        { dx: -24, dy: 20, r: 4.5 },
+      rockBumpers: [
+        { x: 258, y: 196, radius: 20, restitution: 0.82, kind: "bumper" },
+        { x: 258, y: 404, radius: 20, restitution: 0.82, kind: "bumper" },
+        { x: 694, y: 206, radius: 21, restitution: 0.82, kind: "bumper" },
+        { x: 694, y: 394, radius: 21, restitution: 0.82, kind: "bumper" },
       ],
-      [
-        [0, 1],
-        [1, 2],
-        [2, 0],
+      eddyZones: [
+        { x: 396, y: 238, w: 150, h: 122, fx: -320, fy: 0, label: "Ebb Channel" },
+        { x: 190, y: 66, w: 210, h: 64, fx: 240, fy: 40, label: "North Drift" },
+        { x: 540, y: 468, w: 215, h: 64, fx: -240, fy: -35, label: "South Undertow" },
       ],
-      -1.1,
-      0.85
-    ),
+      sandbars: [
+        { x: 448, y: 198, w: 44, h: 98, label: "Channel Sandbar" },
+      ],
+      whirlpools: [
+        { x: 470, y: 348, radius: 34, auraRadius: 68, spin: 0, dir: 1 },
+      ],
+      rigs: () => [
+        createRig(
+          "west-rig",
+          258,
+          300,
+          "Lyra Tide",
+          [
+            { dx: 30, dy: -8, r: 4.5 },
+            { dx: -12, dy: 28, r: 4.2 },
+            { dx: -26, dy: -16, r: 4.8 },
+          ],
+          [
+            [0, 1],
+            [1, 2],
+            [2, 0],
+          ],
+          1.35,
+          0.25
+        ),
+        createRig(
+          "east-rig",
+          694,
+          300,
+          "Pelagia Crown",
+          [
+            { dx: 0, dy: -31, r: 4.8 },
+            { dx: 29, dy: 12, r: 4.2 },
+            { dx: -24, dy: 20, r: 4.5 },
+          ],
+          [
+            [0, 1],
+            [1, 2],
+            [2, 0],
+          ],
+          -1.1,
+          0.85
+        ),
+      ],
+    },
+    {
+      name: "Sunken Observatory",
+      playerStart: { x: 96, y: 300 },
+      tidePeriod: 24,
+      walls: [
+        { x: 0, y: 0, w: CANVAS_WIDTH, h: 24, kind: "perimeter" },
+        { x: 0, y: CANVAS_HEIGHT - 24, w: CANVAS_WIDTH, h: 24, kind: "perimeter" },
+        { x: 0, y: 0, w: 24, h: CANVAS_HEIGHT, kind: "perimeter" },
+        { x: CANVAS_WIDTH - 24, y: 0, w: 24, h: CANVAS_HEIGHT, kind: "perimeter" },
+        { x: 312, y: 24, w: 42, h: 170, kind: "cliff" },
+        { x: 312, y: 392, w: 42, h: 184, kind: "cliff" },
+        { x: 608, y: 24, w: 42, h: 170, kind: "cliff" },
+        { x: 608, y: 392, w: 42, h: 184, kind: "cliff" },
+      ],
+      seaStacks: [
+        { x: 108, y: 128, radius: 28, restitution: 0.42, kind: "seastack" },
+        { x: 112, y: 474, radius: 28, restitution: 0.42, kind: "seastack" },
+        { x: 480, y: 118, radius: 26, restitution: 0.42, kind: "seastack" },
+        { x: 842, y: 132, radius: 30, restitution: 0.42, kind: "seastack" },
+        { x: 842, y: 468, radius: 30, restitution: 0.42, kind: "seastack" },
+      ],
+      rockBumpers: [
+        { x: 188, y: 204, radius: 19, restitution: 0.84, kind: "bumper" },
+        { x: 188, y: 396, radius: 19, restitution: 0.84, kind: "bumper" },
+        { x: 480, y: 214, radius: 19, restitution: 0.84, kind: "bumper" },
+        { x: 480, y: 416, radius: 19, restitution: 0.84, kind: "bumper" },
+        { x: 778, y: 204, radius: 19, restitution: 0.84, kind: "bumper" },
+        { x: 778, y: 396, radius: 19, restitution: 0.84, kind: "bumper" },
+      ],
+      eddyZones: [
+        { x: 274, y: 234, w: 124, h: 122, fx: -340, fy: 0, label: "West Ebb" },
+        { x: 568, y: 234, w: 124, h: 122, fx: 340, fy: 0, label: "East Surge" },
+      ],
+      sandbars: [
+        { x: 314, y: 194, w: 38, h: 98, label: "West Sandbar" },
+        { x: 610, y: 294, w: 38, h: 98, label: "East Sandbar" },
+      ],
+      whirlpools: [
+        { x: 333, y: 344, radius: 32, auraRadius: 62, spin: 0, dir: 1 },
+        { x: 629, y: 244, radius: 32, auraRadius: 62, spin: 0, dir: -1 },
+      ],
+      rigs: () => [
+        createRig(
+          "obs-west",
+          188,
+          300,
+          "Orion Basin",
+          [
+            { dx: 30, dy: 0, r: 4.5 },
+            { dx: -15, dy: 26, r: 4.4 },
+            { dx: -15, dy: -26, r: 4.4 },
+          ],
+          [
+            [0, 1],
+            [1, 2],
+            [2, 0],
+          ],
+          -1.6,
+          0.4
+        ),
+        createRig(
+          "obs-mid",
+          480,
+          314,
+          "Nautilus Arc",
+          [
+            { dx: 0, dy: -31, r: 4.6 },
+            { dx: 28, dy: 16, r: 4.4 },
+            { dx: -28, dy: 16, r: 4.4 },
+          ],
+          [
+            [0, 1],
+            [1, 2],
+            [2, 0],
+          ],
+          2.0,
+          -0.65
+        ),
+        createRig(
+          "obs-east",
+          778,
+          300,
+          "Aurelia Spire",
+          [
+            { dx: 27, dy: -16, r: 4.5 },
+            { dx: 0, dy: 30, r: 4.5 },
+            { dx: -28, dy: -14, r: 4.5 },
+          ],
+          [
+            [0, 1],
+            [1, 2],
+            [2, 0],
+          ],
+          0.95,
+          -1.25
+        ),
+      ],
+    },
   ];
+
+  function loadLevel(index) {
+    const safeIdx = ((index % LEVELS.length) + LEVELS.length) % LEVELS.length;
+    const def = LEVELS[safeIdx];
+    gameState.levelIndex = safeIdx;
+    gameState.mode = "playing";
+    gameState.tideTimer = 0;
+    gameState.tideLevel = 0;
+    gameState.tideReceding = true;
+    gameState.tidePeriod = def.tidePeriod;
+    gameState.portalsOpened = 0;
+
+    coveWalls.splice(0, coveWalls.length, ...def.walls.map((w) => ({ ...w })));
+    seaStacks.splice(0, seaStacks.length, ...def.seaStacks.map((s) => ({ ...s })));
+    rockBumpers.splice(0, rockBumpers.length, ...def.rockBumpers.map((b) => ({ ...b })));
+    eddyZones.splice(0, eddyZones.length, ...def.eddyZones.map((z) => ({ ...z })));
+    sandbars.splice(0, sandbars.length, ...def.sandbars.map((sb) => ({ ...sb })));
+    whirlpools.splice(0, whirlpools.length, ...def.whirlpools.map((wp) => ({ ...wp })));
+    rigs.splice(0, rigs.length, ...def.rigs());
+    gameState.totalPortals = rigs.length;
+
+    player.x = def.playerStart.x;
+    player.y = def.playerStart.y;
+    player.vx = 0;
+    player.vy = 0;
+    player.ax = 0;
+    player.ay = 0;
+    player.facing = 0;
+    player.braced = false;
+    player.impactSquash = 0;
+    player.stretchX = 1;
+    player.stretchY = 1;
+
+    siltRipples.length = 0;
+    dustPuffs.length = 0;
+    brineTrail.length = 0;
+    splashParticles.length = 0;
+    skyPortals.length = 0;
+    starlightParticles.length = 0;
+  }
 
   const FRICTION_PROFILES = {
     high: {
@@ -297,6 +428,20 @@
       (code === "Space" || code === "ShiftLeft" || code === "ShiftRight")
     ) {
       toggleFrictionMode();
+    }
+    if (!e.repeat && code === "KeyR") {
+      loadLevel(gameState.levelIndex);
+    }
+    if (
+      !e.repeat &&
+      (code === "KeyN" || code === "Enter") &&
+      (gameState.mode === "levelClear" || gameState.mode === "victory")
+    ) {
+      if (gameState.mode === "levelClear") {
+        loadLevel(gameState.levelIndex + 1);
+      } else {
+        loadLevel(0);
+      }
     }
     keys.add(code);
   });
@@ -356,6 +501,23 @@
     const eddyScale = gameState.frictionMode === "zero" ? 1.35 : 0.75;
     player.ax += eddyForce.fx * eddyScale;
     player.ay += eddyForce.fy * eddyScale;
+
+    if (areTideHazardsActive()) {
+      for (const wp of whirlpools) {
+        const dx = player.x - wp.x;
+        const dy = player.y - wp.y;
+        const dist = Math.hypot(dx, dy) || 1;
+        if (dist < wp.auraRadius + player.radius) {
+          const nx = dx / dist;
+          const ny = dy / dist;
+          const tx = -ny * wp.dir;
+          const ty = nx * wp.dir;
+          const proximity = 1 - dist / (wp.auraRadius + player.radius);
+          player.ax += nx * 720 * proximity + tx * 340 * proximity;
+          player.ay += ny * 720 * proximity + ty * 340 * proximity;
+        }
+      }
+    }
 
     player.vx += player.ax * dt;
     player.vy += player.ay * dt;
@@ -530,8 +692,14 @@
     return dx * dx + dy * dy <= r * r;
   }
 
+  function areTideHazardsActive() {
+    return gameState.tideLevel >= TIDE_HAZARD_THRESHOLD;
+  }
+
   function resolveCollisions() {
     player.braced = false;
+    const hazardsActive = areTideHazardsActive();
+
     for (let iter = 0; iter < 3; iter++) {
       for (const wall of coveWalls) {
         resolveCircleVsAABB(wall, 0.38);
@@ -541,6 +709,19 @@
       }
       for (const bumper of rockBumpers) {
         resolveCircleVsCircle(bumper);
+      }
+      if (hazardsActive) {
+        for (const bar of sandbars) {
+          resolveCircleVsAABB(bar, 0.25);
+        }
+        for (const wp of whirlpools) {
+          resolveCircleVsCircle({
+            x: wp.x,
+            y: wp.y,
+            radius: wp.radius,
+            restitution: 0.92,
+          });
+        }
       }
     }
 
@@ -788,6 +969,11 @@
         hue: i % 2 === 0 ? "gold" : "cyan",
       });
     }
+
+    if (gameState.portalsOpened >= rigs.length) {
+      gameState.mode =
+        gameState.levelIndex < LEVELS.length - 1 ? "levelClear" : "victory";
+    }
   }
 
   function updateSkyPortals(dt) {
@@ -826,6 +1012,11 @@
     // 0.0 = high tide, 1.0 = full receding low tide
     gameState.tideLevel = 0.5 - 0.5 * Math.cos(phase);
     gameState.tideReceding = Math.sin(phase) >= 0;
+
+    const wpSpinSpeed = areTideHazardsActive() ? 5.2 : 1.4;
+    for (const wp of whirlpools) {
+      wp.spin += dt * wpSpinSpeed * wp.dir;
+    }
   }
 
   function update(dt) {
@@ -1638,12 +1829,172 @@
     }
   }
 
+  function renderTideBlockers(ctx) {
+    const active = areTideHazardsActive();
+    const tide = gameState.tideLevel;
+    const riseRatio = Math.max(0, Math.min(1, (tide - 0.35) / 0.3));
+
+    // Dynamic sandbars
+    for (const bar of sandbars) {
+      ctx.save();
+      if (active) {
+        const sandGrad = ctx.createLinearGradient(bar.x, bar.y, bar.x + bar.w, bar.y + bar.h);
+        sandGrad.addColorStop(0, "#d5b682");
+        sandGrad.addColorStop(0.55, "#b5915b");
+        sandGrad.addColorStop(1, "#82643b");
+        ctx.fillStyle = sandGrad;
+        ctx.beginPath();
+        ctx.roundRect(bar.x, bar.y, bar.w, bar.h, 12);
+        ctx.fill();
+
+        ctx.strokeStyle = "#f2dbb0";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // Sand ripple texture
+        ctx.strokeStyle = "rgba(84, 62, 32, 0.35)";
+        ctx.lineWidth = 1.2;
+        for (let y = bar.y + 16; y < bar.y + bar.h - 10; y += 16) {
+          ctx.beginPath();
+          ctx.moveTo(bar.x + 8, y);
+          ctx.quadraticCurveTo(bar.x + bar.w * 0.5, y - 4, bar.x + bar.w - 8, y);
+          ctx.stroke();
+        }
+      } else if (riseRatio > 0) {
+        ctx.fillStyle = `rgba(196, 166, 114, ${(riseRatio * 0.25).toFixed(3)})`;
+        ctx.strokeStyle = `rgba(222, 194, 138, ${(riseRatio * 0.48).toFixed(3)})`;
+        ctx.lineWidth = 1.4;
+        ctx.setLineDash([5, 5]);
+        ctx.beginPath();
+        ctx.roundRect(bar.x, bar.y, bar.w, bar.h, 12);
+        ctx.fill();
+        ctx.stroke();
+      } else {
+        ctx.strokeStyle = "rgba(182, 160, 120, 0.14)";
+        ctx.lineWidth = 1;
+        ctx.setLineDash([4, 6]);
+        ctx.beginPath();
+        ctx.roundRect(bar.x, bar.y, bar.w, bar.h, 12);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // Whirlpool route gates
+    for (const wp of whirlpools) {
+      ctx.save();
+      ctx.translate(wp.x, wp.y);
+
+      if (active) {
+        const auraGrad = ctx.createRadialGradient(0, 0, 4, 0, 0, wp.auraRadius);
+        auraGrad.addColorStop(0, "rgba(6, 22, 32, 0.92)");
+        auraGrad.addColorStop(0.45, "rgba(42, 212, 201, 0.45)");
+        auraGrad.addColorStop(0.75, "rgba(255, 122, 89, 0.25)");
+        auraGrad.addColorStop(1, "rgba(42, 212, 201, 0)");
+        ctx.fillStyle = auraGrad;
+        ctx.beginPath();
+        ctx.arc(0, 0, wp.auraRadius, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.rotate(wp.spin);
+        for (let arm = 0; arm < 4; arm++) {
+          ctx.rotate(Math.PI / 2);
+          ctx.strokeStyle =
+            arm % 2 === 0
+              ? "rgba(116, 244, 255, 0.78)"
+              : "rgba(255, 138, 98, 0.72)";
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          for (let step = 0; step <= 14; step++) {
+            const t = step / 14;
+            const ang = t * 2.2;
+            const r = 6 + t * (wp.radius + 14);
+            const px = Math.cos(ang) * r;
+            const py = Math.sin(ang) * r;
+            if (step === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          ctx.stroke();
+        }
+
+        // Abyssal vortex core
+        ctx.fillStyle = "#040f17";
+        ctx.beginPath();
+        ctx.arc(0, 0, wp.radius * 0.45, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = "#ff8a62";
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(0, 0, wp.radius, 0, Math.PI * 2);
+        ctx.stroke();
+      } else {
+        // Dormant high-tide swirl preview
+        ctx.rotate(wp.spin);
+        ctx.strokeStyle = `rgba(98, 214, 224, ${(0.16 + riseRatio * 0.24).toFixed(3)})`;
+        ctx.lineWidth = 1.4;
+        ctx.setLineDash([6, 6]);
+        ctx.beginPath();
+        ctx.arc(0, 0, wp.radius, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+
+  function renderLevelBanner(ctx) {
+    if (gameState.mode !== "levelClear" && gameState.mode !== "victory") return;
+
+    ctx.save();
+    ctx.fillStyle = "rgba(5, 12, 19, 0.62)";
+    ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+
+    const cardW = 430;
+    const cardH = 148;
+    const cx = CANVAS_WIDTH / 2;
+    const cy = CANVAS_HEIGHT / 2;
+
+    ctx.fillStyle = "rgba(11, 24, 35, 0.95)";
+    ctx.strokeStyle = "#e6be6c";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(cx - cardW / 2, cy - cardH / 2, cardW, cardH, 16);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#fae0a2";
+    ctx.font = "700 22px 'Segoe UI', system-ui, sans-serif";
+    const title =
+      gameState.mode === "victory"
+        ? "All Sky Portals Ignited!"
+        : `${LEVELS[gameState.levelIndex].name} Aligned!`;
+    ctx.fillText(title, cx, cy - 26);
+
+    ctx.fillStyle = "#b8cedb";
+    ctx.font = "14px 'Segoe UI', system-ui, sans-serif";
+    const subtitle =
+      gameState.mode === "victory"
+        ? "Every planisphere in the cove resonates with the night sky."
+        : "The tidepool constellation awakens a beacon above the cove.";
+    ctx.fillText(subtitle, cx, cy + 4);
+
+    ctx.fillStyle = "#76ecff";
+    ctx.font = "600 13px ui-monospace, SFMono-Regular, Consolas, monospace";
+    const prompt =
+      gameState.mode === "victory"
+        ? "Press [N] or [Enter] to Replay from Cove 1  •  [R] Restart Cove"
+        : "Press [N] or [Enter] for Next Cove  •  [R] Replay Cove";
+    ctx.fillText(prompt, cx, cy + 40);
+    ctx.restore();
+  }
+
   function render(ctx) {
     ctx.save();
     ctx.translate(cameraShake.x, cameraShake.y);
     renderBackground(ctx);
     renderTideShoreline(ctx);
     renderEddyZones(ctx);
+    renderTideBlockers(ctx);
     renderCoveObstacles(ctx);
     renderRigs(ctx);
     renderFrictionEffects(ctx);
@@ -1652,12 +2003,15 @@
     ctx.restore();
 
     renderMoonTideDial(ctx);
+    renderLevelBanner(ctx);
 
     ctx.save();
-    ctx.fillStyle = "rgba(230, 238, 244, 0.55)";
-    ctx.font = "13px ui-monospace, SFMono-Regular, Consolas, monospace";
+    ctx.fillStyle = "rgba(230, 238, 244, 0.72)";
+    ctx.font = "12px ui-monospace, SFMono-Regular, Consolas, monospace";
+    const coveName = LEVELS[gameState.levelIndex].name.toUpperCase();
+    const hazardNote = areTideHazardsActive() ? " • CHANNEL BLOCKED (LOW TIDE)" : "";
     ctx.fillText(
-      `MODE: ${gameState.mode.toUpperCase()} | FRICTION: ${gameState.frictionMode.toUpperCase()}`,
+      `${coveName} | FRICTION: ${gameState.frictionMode.toUpperCase()}${hazardNote}`,
       22,
       30
     );
@@ -1679,6 +2033,14 @@
     requestAnimationFrame(gameLoop);
   }
 
-  window.TidepoolGame = { gameState, player };
+  loadLevel(0);
+  window.TidepoolGame = {
+    gameState,
+    player,
+    rigs,
+    sandbars,
+    whirlpools,
+    loadLevel,
+  };
   requestAnimationFrame(gameLoop);
 })();
