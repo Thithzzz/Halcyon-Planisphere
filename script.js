@@ -27,8 +27,176 @@
     roomTimer: 0,
     softLocked: false,
     softLockTimer: 0,
+    muted: false,
     elapsedTime: 0,
   };
+
+  // --- Phase 22: Zero-Dependency Procedural Web Audio Synthesizer ---
+  const AudioEngine = (() => {
+    let ctx = null;
+    let noiseBuffer = null;
+    let lastRatchetTime = 0;
+
+    function ensureContext() {
+      if (gameState.muted) return null;
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return null;
+      if (!ctx) {
+        ctx = new AudioCtx();
+      }
+      if (ctx.state === "suspended") {
+        ctx.resume().catch(() => {});
+      }
+      if (!noiseBuffer && ctx) {
+        const len = Math.floor(ctx.sampleRate * 0.4);
+        noiseBuffer = ctx.createBuffer(1, len, ctx.sampleRate);
+        const data = noiseBuffer.getChannelData(0);
+        for (let i = 0; i < len; i++) {
+          data[i] = Math.random() * 2 - 1;
+        }
+      }
+      return ctx;
+    }
+
+    function playFrictionWhoosh(mode) {
+      const ac = ensureContext();
+      if (!ac || !noiseBuffer) return;
+      const now = ac.currentTime;
+      const src = ac.createBufferSource();
+      src.buffer = noiseBuffer;
+
+      const filter = ac.createBiquadFilter();
+      filter.type = "lowpass";
+      if (mode === "zero") {
+        filter.frequency.setValueAtTime(220, now);
+        filter.frequency.exponentialRampToValueAtTime(1650, now + 0.16);
+      } else {
+        filter.frequency.setValueAtTime(1250, now);
+        filter.frequency.exponentialRampToValueAtTime(180, now + 0.18);
+      }
+
+      const gain = ac.createGain();
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(0.14, now + 0.03);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+
+      src.connect(filter);
+      filter.connect(gain);
+      gain.connect(ac.destination);
+      src.start(now);
+      src.stop(now + 0.22);
+    }
+
+    function playRatchetClick() {
+      const ac = ensureContext();
+      if (!ac) return;
+      const now = ac.currentTime;
+      if (now - lastRatchetTime < 0.085) return;
+      lastRatchetTime = now;
+
+      const osc = ac.createOscillator();
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(760, now);
+      osc.frequency.exponentialRampToValueAtTime(290, now + 0.028);
+
+      const gain = ac.createGain();
+      gain.gain.setValueAtTime(0.08, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.032);
+
+      osc.connect(gain);
+      gain.connect(ac.destination);
+      osc.start(now);
+      osc.stop(now + 0.035);
+    }
+
+    function playAlignEnterChime() {
+      const ac = ensureContext();
+      if (!ac) return;
+      const now = ac.currentTime;
+      const osc = ac.createOscillator();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(587.33, now);
+      osc.frequency.exponentialRampToValueAtTime(880, now + 0.14);
+
+      const gain = ac.createGain();
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(0.085, now + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+
+      osc.connect(gain);
+      gain.connect(ac.destination);
+      osc.start(now);
+      osc.stop(now + 0.26);
+    }
+
+    function playPortalIgnite() {
+      const ac = ensureContext();
+      if (!ac) return;
+      const now = ac.currentTime;
+      const freqs = [523.25, 659.25, 783.99, 1046.5];
+      freqs.forEach((f, idx) => {
+        const osc = ac.createOscillator();
+        osc.type = idx % 2 === 0 ? "sine" : "triangle";
+        osc.frequency.setValueAtTime(f, now + idx * 0.055);
+        const gain = ac.createGain();
+        gain.gain.setValueAtTime(0.001, now + idx * 0.055);
+        gain.gain.linearRampToValueAtTime(0.09, now + idx * 0.055 + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.055 + 0.55);
+        osc.connect(gain);
+        gain.connect(ac.destination);
+        osc.start(now + idx * 0.055);
+        osc.stop(now + idx * 0.055 + 0.58);
+      });
+    }
+
+    function playTideWarning() {
+      const ac = ensureContext();
+      if (!ac) return;
+      const now = ac.currentTime;
+      const osc = ac.createOscillator();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(118, now);
+      osc.frequency.exponentialRampToValueAtTime(76, now + 0.55);
+
+      const gain = ac.createGain();
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(0.14, now + 0.08);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.62);
+
+      osc.connect(gain);
+      gain.connect(ac.destination);
+      osc.start(now);
+      osc.stop(now + 0.65);
+    }
+
+    function playWarpChime() {
+      const ac = ensureContext();
+      if (!ac) return;
+      const now = ac.currentTime;
+      [659.25, 987.77, 1318.5].forEach((f, idx) => {
+        const osc = ac.createOscillator();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(f, now + idx * 0.04);
+        const gain = ac.createGain();
+        gain.gain.setValueAtTime(0.07, now + idx * 0.04);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.04 + 0.28);
+        osc.connect(gain);
+        gain.connect(ac.destination);
+        osc.start(now + idx * 0.04);
+        osc.stop(now + idx * 0.04 + 0.3);
+      });
+    }
+
+    return {
+      unlock: ensureContext,
+      playFrictionWhoosh,
+      playRatchetClick,
+      playAlignEnterChime,
+      playPortalIgnite,
+      playTideWarning,
+      playWarpChime,
+    };
+  })();
 
   const keys = new Set();
 
@@ -55,6 +223,7 @@
   canvas.addEventListener("contextmenu", (e) => e.preventDefault());
 
   canvas.addEventListener("mousedown", (e) => {
+    AudioEngine.unlock();
     const pos = getCanvasCoords(e);
     pointer.down = true;
     pointer.button = e.button;
@@ -676,9 +845,11 @@
   function toggleFrictionMode() {
     gameState.frictionMode =
       gameState.frictionMode === "high" ? "zero" : "high";
+    AudioEngine.playFrictionWhoosh(gameState.frictionMode);
   }
 
   window.addEventListener("keydown", (e) => {
+    AudioEngine.unlock();
     const code = e.code;
     if (
       [
@@ -696,6 +867,9 @@
       (code === "Space" || code === "ShiftLeft" || code === "ShiftRight")
     ) {
       toggleFrictionMode();
+    }
+    if (!e.repeat && code === "KeyM") {
+      gameState.muted = !gameState.muted;
     }
     if (!e.repeat && code === "KeyR") {
       loadLevel(gameState.levelIndex);
@@ -1183,6 +1357,7 @@
       }
 
       if (spinDelta !== 0) {
+        AudioEngine.playRatchetClick();
         let appliedSpin = 0;
         if (gameState.frictionMode === "high") {
           appliedSpin = spinDelta;
@@ -1228,11 +1403,15 @@
         continue;
       }
       if (isRigWithinTolerance(rig)) {
+        if (rig.lockProgress === 0) {
+          AudioEngine.playAlignEnterChime();
+        }
         rig.lockProgress = Math.min(LOCK_DURATION, rig.lockProgress + dt);
         if (rig.lockProgress >= LOCK_DURATION) {
           rig.maskAngle = rig.targetAngle;
           rig.aligned = true;
           igniteSkyPortal(rig);
+          AudioEngine.playPortalIgnite();
           cameraShake.intensity = Math.max(cameraShake.intensity, 4.8);
           spawnSplash(rig.x, rig.y, 0, -1, 180);
         }
@@ -1290,6 +1469,7 @@
 
   function triggerPortalWarp(portal) {
     if (!portal || !portal.warpTo) return;
+    AudioEngine.playWarpChime();
     spawnSplash(player.x, player.y, 0, -1, 160);
     player.x = portal.warpTo.x;
     player.y = portal.warpTo.y;
@@ -1361,8 +1541,12 @@
     gameState.tideReceding = Math.sin(phase) >= 0;
 
     const untilSeal = getTimeUntilSeal(TIDE_HAZARD_THRESHOLD);
+    const prevWarn = gameState.sealWarningActive;
     gameState.sealWarningActive = untilSeal > 0 && untilSeal <= 3.0;
     gameState.sealCountdown = untilSeal;
+    if (!prevWarn && gameState.sealWarningActive && gameState.mode === "playing") {
+      AudioEngine.playTideWarning();
+    }
 
     const wpSpinSpeed = areTideHazardsActive()
       ? 5.2
