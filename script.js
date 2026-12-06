@@ -24,6 +24,7 @@
     levelIndex: 0,
     portalsOpened: 0,
     totalPortals: 2,
+    roomTimer: 0,
     elapsedTime: 0,
   };
 
@@ -374,6 +375,7 @@
     gameState.tideReceding = true;
     gameState.tidePeriod = def.tidePeriod;
     gameState.portalsOpened = 0;
+    gameState.roomTimer = 0;
 
     coveWalls.splice(0, coveWalls.length, ...def.walls.map((w) => ({ ...w })));
     seaStacks.splice(0, seaStacks.length, ...def.seaStacks.map((s) => ({ ...s })));
@@ -1108,6 +1110,9 @@
 
   function update(dt) {
     gameState.elapsedTime += dt;
+    if (gameState.mode === "playing") {
+      gameState.roomTimer += dt;
+    }
     updateTideCycle(dt);
     updatePlayer(dt);
     updateRigs(dt);
@@ -2259,6 +2264,172 @@
     ctx.restore();
   }
 
+  function drawFivePointStar(ctx, cx, cy, outerR, innerR) {
+    ctx.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const ang = -Math.PI / 2 + (i * Math.PI) / 5;
+      const r = i % 2 === 0 ? outerR : innerR;
+      const px = cx + Math.cos(ang) * r;
+      const py = cy + Math.sin(ang) * r;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+  }
+
+  function formatRoomTime(seconds) {
+    const mins = Math.floor(seconds / 60);
+    const secs = Math.floor(seconds % 60);
+    const tenths = Math.floor((seconds * 10) % 10);
+    return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}.${tenths}`;
+  }
+
+  function renderDiegeticHud(ctx) {
+    const barX = 18;
+    const barY = 12;
+    const barW = CANVAS_WIDTH - 36;
+    const barH = 38;
+
+    ctx.save();
+    // Translucent top HUD bar shell
+    ctx.fillStyle = "rgba(6, 15, 23, 0.78)";
+    ctx.strokeStyle = "rgba(158, 120, 56, 0.45)";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.roundRect(barX, barY, barW, barH, 10);
+    ctx.fill();
+    ctx.stroke();
+
+    // Left: Cove title + high-contrast FRICTION MODE pill badge
+    const coveLabel = `COVE ${gameState.levelIndex + 1} • ${LEVELS[gameState.levelIndex].name}`;
+    ctx.fillStyle = "#dce8f0";
+    ctx.font = "600 12px 'Segoe UI', system-ui, sans-serif";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillText(coveLabel, barX + 14, barY + barH / 2 + 0.5);
+
+    const isZero = gameState.frictionMode === "zero";
+    const badgeText = isZero ? "ZERO FRICTION" : "HIGH FRICTION";
+    const badgeX = barX + 204;
+    const badgeW = 114;
+    const badgeH = 24;
+    ctx.fillStyle = isZero ? "rgba(22, 76, 92, 0.92)" : "rgba(62, 44, 18, 0.92)";
+    ctx.strokeStyle = isZero ? "#46e8ff" : "#ebc26f";
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.roundRect(badgeX, barY + (barH - badgeH) / 2, badgeW, badgeH, 999);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = isZero ? "#9cf8ff" : "#ffe19e";
+    ctx.font = "700 10.5px ui-monospace, SFMono-Regular, Consolas, monospace";
+    ctx.textAlign = "center";
+    ctx.fillText(badgeText, badgeX + badgeW / 2, barY + barH / 2 + 0.5);
+
+    // Center: Crescent-to-full Moon Tide Gauge
+    const gaugeX = CANVAS_WIDTH * 0.5 - 92;
+    const gaugeY = barY + barH / 2;
+    const tide = gameState.tideLevel;
+
+    // Crescent-to-full moon icon
+    const moonX = gaugeX - 18;
+    ctx.save();
+    ctx.translate(moonX, gaugeY);
+    ctx.fillStyle = "#142636";
+    ctx.beginPath();
+    ctx.arc(0, 0, 10, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = tide >= 0.65 ? "#ff8e66" : "#ebd08e";
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+
+    // Lit crescent -> full disc driven by tide level
+    ctx.beginPath();
+    ctx.arc(0, 0, 8.5, 0, Math.PI * 2);
+    ctx.clip();
+    ctx.fillStyle = tide >= 0.65 ? "#ffba82" : "#e2f5ff";
+    ctx.beginPath();
+    ctx.arc(0, 0, 8.5, 0, Math.PI * 2);
+    ctx.fill();
+    const shadowOffset = tide * 17;
+    ctx.fillStyle = "#10202e";
+    ctx.beginPath();
+    ctx.arc(-shadowOffset, 0, 8.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // Tide progress bar + 65% seal threshold tick
+    const trackW = 140;
+    const trackH = 8;
+    const trackY = gaugeY - trackH / 2;
+    ctx.fillStyle = "rgba(18, 36, 50, 0.95)";
+    ctx.beginPath();
+    ctx.roundRect(gaugeX, trackY, trackW, trackH, 999);
+    ctx.fill();
+
+    const fillW = Math.max(4, tide * trackW);
+    const barGrad = ctx.createLinearGradient(gaugeX, 0, gaugeX + trackW, 0);
+    barGrad.addColorStop(0, "#4ecce8");
+    barGrad.addColorStop(0.65, "#f0c875");
+    barGrad.addColorStop(1, "#ff7a59");
+    ctx.fillStyle = barGrad;
+    ctx.beginPath();
+    ctx.roundRect(gaugeX, trackY, fillW, trackH, 999);
+    ctx.fill();
+
+    // 65% threshold marker
+    const threshX = gaugeX + trackW * TIDE_HAZARD_THRESHOLD;
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(threshX, trackY - 3);
+    ctx.lineTo(threshX, trackY + trackH + 3);
+    ctx.stroke();
+
+    // Tide status readout beside bar
+    ctx.textAlign = "left";
+    ctx.font = "700 10px ui-monospace, SFMono-Regular, Consolas, monospace";
+    let tideText = `${Math.round(tide * 100)}%`;
+    ctx.fillStyle = "#c5dce8";
+    if (areTideHazardsActive()) {
+      tideText = "SEALED";
+      ctx.fillStyle = "#ff9675";
+    } else if (gameState.sealWarningActive) {
+      tideText = `${gameState.sealCountdown.toFixed(1)}s!`;
+      ctx.fillStyle = "#ffd18c";
+    }
+    ctx.fillText(tideText, gaugeX + trackW + 8, gaugeY + 0.5);
+
+    // Right: Active portal star icons + Room timer
+    const timerStr = formatRoomTime(gameState.roomTimer);
+    ctx.textAlign = "right";
+    ctx.fillStyle = "#e6eef4";
+    ctx.font = "700 13px ui-monospace, SFMono-Regular, Consolas, monospace";
+    ctx.fillText(timerStr, barX + barW - 14, gaugeY + 0.5);
+
+    const starsRightX = barX + barW - 88;
+    for (let i = 0; i < rigs.length; i++) {
+      const sx = starsRightX - (rigs.length - 1 - i) * 20;
+      const aligned = rigs[i].aligned;
+      drawFivePointStar(ctx, sx, gaugeY, 7.5, 3.4);
+      if (aligned) {
+        ctx.fillStyle = "#ffe28a";
+        ctx.fill();
+        ctx.strokeStyle = "#fff8db";
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = "rgba(18, 36, 50, 0.8)";
+        ctx.fill();
+        ctx.strokeStyle = "rgba(148, 184, 204, 0.55)";
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+      }
+    }
+
+    ctx.restore();
+  }
+
   function render(ctx) {
     ctx.save();
     ctx.translate(cameraShake.x, cameraShake.y);
@@ -2273,20 +2444,8 @@
     renderSkyPortals(ctx);
     ctx.restore();
 
-    renderMoonTideDial(ctx);
+    renderDiegeticHud(ctx);
     renderLevelBanner(ctx);
-
-    ctx.save();
-    ctx.fillStyle = "rgba(230, 238, 244, 0.72)";
-    ctx.font = "12px ui-monospace, SFMono-Regular, Consolas, monospace";
-    const coveName = LEVELS[gameState.levelIndex].name.toUpperCase();
-    const hazardNote = areTideHazardsActive() ? " • CHANNEL BLOCKED (LOW TIDE)" : "";
-    ctx.fillText(
-      `${coveName} | FRICTION: ${gameState.frictionMode.toUpperCase()}${hazardNote}`,
-      22,
-      30
-    );
-    ctx.restore();
   }
 
   let lastTime = 0;
