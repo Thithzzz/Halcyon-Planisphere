@@ -81,6 +81,60 @@
     { x: 694, y: 394, radius: 21, restitution: 0.82, kind: "bumper" },
   ];
 
+  function createRig(id, x, y, name, starOffsets, edges) {
+    return {
+      id,
+      x,
+      y,
+      name,
+      radius: 54,
+      interactRadius: 88,
+      stars: starOffsets.map((s) => ({
+        dx: s.dx,
+        dy: s.dy,
+        r: s.r || 4.2,
+      })),
+      edges,
+      aligned: false,
+      lockProgress: 0,
+    };
+  }
+
+  const rigs = [
+    createRig(
+      "west-rig",
+      258,
+      300,
+      "Lyra Tide",
+      [
+        { dx: 30, dy: -8, r: 4.5 },
+        { dx: -12, dy: 28, r: 4.2 },
+        { dx: -26, dy: -16, r: 4.8 },
+      ],
+      [
+        [0, 1],
+        [1, 2],
+        [2, 0],
+      ]
+    ),
+    createRig(
+      "east-rig",
+      694,
+      300,
+      "Pelagia Crown",
+      [
+        { dx: 0, dy: -31, r: 4.8 },
+        { dx: 29, dy: 12, r: 4.2 },
+        { dx: -24, dy: 20, r: 4.5 },
+      ],
+      [
+        [0, 1],
+        [1, 2],
+        [2, 0],
+      ]
+    ),
+  ];
+
   const FRICTION_PROFILES = {
     high: {
       accel: 1850,
@@ -722,11 +776,102 @@
     }
   }
 
+  function renderRigBase(ctx, rig) {
+    ctx.save();
+    ctx.translate(rig.x, rig.y);
+
+    // Subtle interaction zone ring
+    ctx.strokeStyle = "rgba(212, 162, 76, 0.14)";
+    ctx.lineWidth = 1.2;
+    ctx.setLineDash([5, 6]);
+    ctx.beginPath();
+    ctx.arc(0, 0, rig.interactRadius, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Sunken tidepool stone basin
+    const basinGrad = ctx.createRadialGradient(0, 0, 8, 0, 0, rig.radius);
+    basinGrad.addColorStop(0, "#091824");
+    basinGrad.addColorStop(0.78, "#0d2232");
+    basinGrad.addColorStop(1, "#163042");
+    ctx.fillStyle = basinGrad;
+    ctx.beginPath();
+    ctx.arc(0, 0, rig.radius, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Etched star lines on tidepool floor
+    ctx.strokeStyle = "rgba(145, 205, 232, 0.28)";
+    ctx.lineWidth = 1.4;
+    for (const [a, b] of rig.edges) {
+      const sa = rig.stars[a];
+      const sb = rig.stars[b];
+      ctx.beginPath();
+      ctx.moveTo(sa.dx, sa.dy);
+      ctx.lineTo(sb.dx, sb.dy);
+      ctx.stroke();
+    }
+
+    // Sunken stars on tidepool floor
+    for (let i = 0; i < rig.stars.length; i++) {
+      const star = rig.stars[i];
+      const twinkle = 0.78 + Math.sin(gameState.elapsedTime * 3.2 + i * 1.9) * 0.22;
+      const glow = ctx.createRadialGradient(star.dx, star.dy, 1, star.dx, star.dy, star.r * 3.1);
+      glow.addColorStop(0, `rgba(255, 240, 178, ${(0.9 * twinkle).toFixed(3)})`);
+      glow.addColorStop(0.45, `rgba(122, 224, 255, ${(0.35 * twinkle).toFixed(3)})`);
+      glow.addColorStop(1, "rgba(122, 224, 255, 0)");
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(star.dx, star.dy, star.r * 3.1, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "#fff5cc";
+      ctx.beginPath();
+      ctx.arc(star.dx, star.dy, star.r * 0.65, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Brass astrolabe outer ring
+    ctx.strokeStyle = "#b8893b";
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.arc(0, 0, rig.radius, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.strokeStyle = "#f0c875";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.arc(0, 0, rig.radius + 2.5, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Degree tick marks around brass ring
+    for (let i = 0; i < 24; i++) {
+      const ang = (i / 24) * Math.PI * 2;
+      const isCardinal = i % 6 === 0;
+      const rIn = rig.radius - (isCardinal ? 7 : 4);
+      const rOut = rig.radius + 2;
+      ctx.strokeStyle = isCardinal ? "#f5d790" : "rgba(240, 200, 117, 0.55)";
+      ctx.lineWidth = isCardinal ? 1.8 : 1;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(ang) * rIn, Math.sin(ang) * rIn);
+      ctx.lineTo(Math.cos(ang) * rOut, Math.sin(ang) * rOut);
+      ctx.stroke();
+    }
+
+    ctx.restore();
+  }
+
+  function renderRigs(ctx) {
+    for (const rig of rigs) {
+      renderRigBase(ctx, rig);
+    }
+  }
+
   function render(ctx) {
     ctx.save();
     ctx.translate(cameraShake.x, cameraShake.y);
     renderBackground(ctx);
     renderCoveObstacles(ctx);
+    renderRigs(ctx);
     renderFrictionEffects(ctx);
     renderPlayer(ctx);
     ctx.restore();
