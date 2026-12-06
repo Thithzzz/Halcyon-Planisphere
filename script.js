@@ -24,6 +24,71 @@
 
   const keys = new Set();
 
+  const pointer = {
+    down: false,
+    button: 0,
+    x: 0,
+    y: 0,
+    lastAngle: null,
+    dragged: false,
+    angularDelta: 0,
+  };
+
+  function getCanvasCoords(e) {
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = CANVAS_WIDTH / rect.width;
+    const scaleY = CANVAS_HEIGHT / rect.height;
+    return {
+      x: (e.clientX - rect.left) * scaleX,
+      y: (e.clientY - rect.top) * scaleY,
+    };
+  }
+
+  canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+
+  canvas.addEventListener("mousedown", (e) => {
+    const pos = getCanvasCoords(e);
+    pointer.down = true;
+    pointer.button = e.button;
+    pointer.x = pos.x;
+    pointer.y = pos.y;
+    pointer.dragged = false;
+    pointer.angularDelta = 0;
+    const activeRig = getActiveRig();
+    if (activeRig) {
+      pointer.lastAngle = Math.atan2(pos.y - activeRig.y, pos.x - activeRig.x);
+    } else {
+      pointer.lastAngle = null;
+    }
+  });
+
+  window.addEventListener("mousemove", (e) => {
+    if (!pointer.down) return;
+    const pos = getCanvasCoords(e);
+    const moveDist = Math.hypot(pos.x - pointer.x, pos.y - pointer.y);
+    pointer.x = pos.x;
+    pointer.y = pos.y;
+    if (moveDist > 2.5) {
+      pointer.dragged = true;
+    }
+    const activeRig = getActiveRig();
+    if (activeRig && pointer.lastAngle !== null) {
+      const nextAngle = Math.atan2(pos.y - activeRig.y, pos.x - activeRig.x);
+      let delta = nextAngle - pointer.lastAngle;
+      while (delta > Math.PI) delta -= Math.PI * 2;
+      while (delta < -Math.PI) delta += Math.PI * 2;
+      pointer.angularDelta += delta;
+      pointer.lastAngle = nextAngle;
+    }
+  });
+
+  window.addEventListener("mouseup", () => {
+    pointer.down = false;
+    pointer.lastAngle = null;
+    pointer.dragged = false;
+    pointer.angularDelta = 0;
+  });
+
   const siltRipples = [];
   const dustPuffs = [];
   const brineTrail = [];
@@ -502,9 +567,53 @@
     }
   }
 
+  function getActiveRig() {
+    let closest = null;
+    let bestDist = Infinity;
+    for (const rig of rigs) {
+      const dist = Math.hypot(player.x - rig.x, player.y - rig.y);
+      if (dist <= rig.interactRadius + player.radius * 0.4 && dist < bestDist) {
+        bestDist = dist;
+        closest = rig;
+      }
+    }
+    return closest;
+  }
+
+  function updateRigs(dt) {
+    const activeRig = getActiveRig();
+    if (!activeRig || activeRig.aligned) {
+      pointer.angularDelta = 0;
+      return;
+    }
+
+    let spinInput = 0;
+    if (keys.has("KeyE")) spinInput += 1;
+    if (keys.has("KeyQ")) spinInput -= 1;
+
+    const wheelSpeed = 2.05; // rad/s
+    let spinDelta = spinInput * wheelSpeed * dt;
+
+    if (pointer.down) {
+      if (pointer.dragged && Math.abs(pointer.angularDelta) > 1e-4) {
+        spinDelta += pointer.angularDelta;
+        pointer.angularDelta = 0;
+      } else if (!pointer.dragged) {
+        // Left click = CCW (-1), Right click = CW (+1)
+        const dir = pointer.button === 2 ? 1 : -1;
+        spinDelta += dir * wheelSpeed * dt;
+      }
+    }
+
+    if (spinDelta !== 0) {
+      activeRig.maskAngle += spinDelta;
+    }
+  }
+
   function update(dt) {
     gameState.elapsedTime += dt;
     updatePlayer(dt);
+    updateRigs(dt);
 
     if (hudModeEl) {
       hudModeEl.textContent =
@@ -978,10 +1087,51 @@
     ctx.restore();
   }
 
+  function renderRigPrompt(ctx, rig) {
+    if (rig.aligned) return;
+    ctx.save();
+    ctx.translate(rig.x, rig.y);
+
+    const pulse = 0.72 + Math.sin(gameState.elapsedTime * 5) * 0.28;
+    ctx.strokeStyle = `rgba(247, 213, 134, ${(0.55 * pulse).toFixed(3)})`;
+    ctx.lineWidth = 2;
+    ctx.setLineDash([8, 6]);
+    ctx.beginPath();
+    ctx.arc(0, 0, rig.interactRadius, gameState.elapsedTime * 0.4, gameState.elapsedTime * 0.4 + Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Contextual pill prompt above the rig
+    const label = `[Q / E] or Drag • ${rig.name}`;
+    ctx.font = "600 11px 'Segoe UI', system-ui, sans-serif";
+    const textW = ctx.measureText(label).width;
+    const pillW = textW + 18;
+    const pillH = 22;
+    const py = -rig.radius - 26;
+
+    ctx.fillStyle = "rgba(8, 20, 30, 0.88)";
+    ctx.strokeStyle = "rgba(235, 194, 111, 0.65)";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.roundRect(-pillW / 2, py - pillH / 2, pillW, pillH, 999);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = "#f7e2b0";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(label, 0, py + 0.5);
+    ctx.restore();
+  }
+
   function renderRigs(ctx) {
+    const activeRig = getActiveRig();
     for (const rig of rigs) {
       renderRigBase(ctx, rig);
       renderRigMask(ctx, rig);
+      if (activeRig === rig) {
+        renderRigPrompt(ctx, rig);
+      }
     }
   }
 
