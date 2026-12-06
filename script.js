@@ -19,6 +19,8 @@
     tidePeriod: 28,
     tideLevel: 0,
     tideReceding: true,
+    sealWarningActive: false,
+    sealCountdown: 0,
     levelIndex: 0,
     portalsOpened: 0,
     totalPortals: 2,
@@ -1006,6 +1008,16 @@
     }
   }
 
+  function getTimeUntilSeal(threshold = TIDE_HAZARD_THRESHOLD) {
+    const phase = (gameState.tideTimer / gameState.tidePeriod) * Math.PI * 2;
+    const sealPhase = Math.acos(1 - 2 * threshold);
+    if (phase >= sealPhase || gameState.tideLevel >= threshold) {
+      return 0;
+    }
+    const secondsPerRad = gameState.tidePeriod / (Math.PI * 2);
+    return (sealPhase - phase) * secondsPerRad;
+  }
+
   function updateTideCycle(dt) {
     gameState.tideTimer = (gameState.tideTimer + dt) % gameState.tidePeriod;
     const phase = (gameState.tideTimer / gameState.tidePeriod) * Math.PI * 2;
@@ -1013,7 +1025,15 @@
     gameState.tideLevel = 0.5 - 0.5 * Math.cos(phase);
     gameState.tideReceding = Math.sin(phase) >= 0;
 
-    const wpSpinSpeed = areTideHazardsActive() ? 5.2 : 1.4;
+    const untilSeal = getTimeUntilSeal(TIDE_HAZARD_THRESHOLD);
+    gameState.sealWarningActive = untilSeal > 0 && untilSeal <= 3.0;
+    gameState.sealCountdown = untilSeal;
+
+    const wpSpinSpeed = areTideHazardsActive()
+      ? 5.2
+      : gameState.sealWarningActive
+      ? 3.2
+      : 1.4;
     for (const wp of whirlpools) {
       wp.spin += dt * wpSpinSpeed * wp.dir;
     }
@@ -1139,6 +1159,27 @@
       ctx.arc(stack.x, stack.y, shelfR, 0, Math.PI * 2);
       ctx.fill();
     }
+
+    // 3-second telegraph pulsing red-amber shoreline rings before channel seals
+    if (gameState.sealWarningActive) {
+      const urgency = 1 - gameState.sealCountdown / 3.0;
+      const pulse = 0.5 + 0.5 * Math.sin(gameState.elapsedTime * (7 + urgency * 6));
+      for (const wall of coveWalls) {
+        if (wall.kind === "perimeter") continue;
+        const ringExpand = 6 + tide * 18 + pulse * 6;
+        ctx.strokeStyle = `rgba(255, ${Math.round(145 - urgency * 60)}, 72, ${(0.35 + pulse * 0.45).toFixed(3)})`;
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.roundRect(
+          wall.x - ringExpand,
+          wall.y - ringExpand,
+          wall.w + ringExpand * 2,
+          wall.h + ringExpand * 2,
+          16
+        );
+        ctx.stroke();
+      }
+    }
     ctx.restore();
   }
 
@@ -1182,14 +1223,21 @@
 
   function renderEddyZones(ctx) {
     const tideBoost = 0.6 + gameState.tideLevel * 0.65;
+    const warning = gameState.sealWarningActive;
+    const warnPulse = warning ? 0.5 + 0.5 * Math.sin(gameState.elapsedTime * 10) : 0;
+
     for (const zone of eddyZones) {
       ctx.save();
       ctx.beginPath();
       ctx.roundRect(zone.x, zone.y, zone.w, zone.h, 16);
-      ctx.fillStyle = "rgba(44, 178, 212, 0.08)";
+      ctx.fillStyle = warning
+        ? `rgba(255, 138, 72, ${(0.09 + warnPulse * 0.08).toFixed(3)})`
+        : "rgba(44, 178, 212, 0.08)";
       ctx.fill();
-      ctx.strokeStyle = "rgba(74, 216, 242, 0.22)";
-      ctx.lineWidth = 1.2;
+      ctx.strokeStyle = warning
+        ? `rgba(255, 152, 86, ${(0.42 + warnPulse * 0.35).toFixed(3)})`
+        : "rgba(74, 216, 242, 0.22)";
+      ctx.lineWidth = warning ? 1.8 : 1.2;
       ctx.setLineDash([6, 6]);
       ctx.stroke();
       ctx.setLineDash([]);
@@ -1203,10 +1251,12 @@
       ctx.translate(cx, cy);
       ctx.rotate(angle);
 
-      const flowSpeed = 58 * tideBoost;
+      const flowSpeed = (warning ? 96 : 58) * tideBoost;
       const phase = (gameState.elapsedTime * flowSpeed) % 36;
-      ctx.strokeStyle = "rgba(116, 240, 255, 0.34)";
-      ctx.lineWidth = 1.8;
+      ctx.strokeStyle = warning
+        ? `rgba(255, 198, 122, ${(0.48 + warnPulse * 0.35).toFixed(3)})`
+        : "rgba(116, 240, 255, 0.34)";
+      ctx.lineWidth = warning ? 2.2 : 1.8;
 
       for (let row = -3; row <= 3; row++) {
         const yOff = row * 22;
@@ -1861,14 +1911,40 @@
           ctx.stroke();
         }
       } else if (riseRatio > 0) {
-        ctx.fillStyle = `rgba(196, 166, 114, ${(riseRatio * 0.25).toFixed(3)})`;
-        ctx.strokeStyle = `rgba(222, 194, 138, ${(riseRatio * 0.48).toFixed(3)})`;
-        ctx.lineWidth = 1.4;
+        const warn = gameState.sealWarningActive;
+        const warnPulse = warn ? 0.5 + 0.5 * Math.sin(gameState.elapsedTime * 9) : 0;
+        ctx.fillStyle = warn
+          ? `rgba(235, 162, 92, ${(0.22 + warnPulse * 0.22).toFixed(3)})`
+          : `rgba(196, 166, 114, ${(riseRatio * 0.25).toFixed(3)})`;
+        ctx.strokeStyle = warn
+          ? `rgba(255, 128, 84, ${(0.55 + warnPulse * 0.4).toFixed(3)})`
+          : `rgba(222, 194, 138, ${(riseRatio * 0.48).toFixed(3)})`;
+        ctx.lineWidth = warn ? 2.2 : 1.4;
         ctx.setLineDash([5, 5]);
         ctx.beginPath();
         ctx.roundRect(bar.x, bar.y, bar.w, bar.h, 12);
         ctx.fill();
         ctx.stroke();
+
+        // Surging foam lines & countdown before sealing
+        if (warn) {
+          const foamShift = Math.sin(gameState.elapsedTime * 8) * 3;
+          ctx.setLineDash([]);
+          ctx.strokeStyle = `rgba(255, 240, 215, ${(0.55 + warnPulse * 0.35).toFixed(3)})`;
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.roundRect(bar.x - 4 - foamShift, bar.y - 4, bar.w + 8 + foamShift * 2, bar.h + 8, 14);
+          ctx.stroke();
+
+          ctx.fillStyle = "#ffd7a6";
+          ctx.font = "700 10px ui-monospace, SFMono-Regular, Consolas, monospace";
+          ctx.textAlign = "center";
+          ctx.fillText(
+            `SEALING ${gameState.sealCountdown.toFixed(1)}s`,
+            bar.x + bar.w / 2,
+            bar.y + bar.h / 2 + 3
+          );
+        }
       } else {
         ctx.strokeStyle = "rgba(182, 160, 120, 0.14)";
         ctx.lineWidth = 1;
@@ -1928,14 +2004,28 @@
         ctx.arc(0, 0, wp.radius, 0, Math.PI * 2);
         ctx.stroke();
       } else {
-        // Dormant high-tide swirl preview
+        // Dormant high-tide swirl preview + 3s pulsing red-amber warning ring
+        const warn = gameState.sealWarningActive;
+        const warnPulse = warn ? 0.5 + 0.5 * Math.sin(gameState.elapsedTime * 10) : 0;
+        ctx.save();
         ctx.rotate(wp.spin);
-        ctx.strokeStyle = `rgba(98, 214, 224, ${(0.16 + riseRatio * 0.24).toFixed(3)})`;
-        ctx.lineWidth = 1.4;
+        ctx.strokeStyle = warn
+          ? `rgba(255, 132, 82, ${(0.55 + warnPulse * 0.4).toFixed(3)})`
+          : `rgba(98, 214, 224, ${(0.16 + riseRatio * 0.24).toFixed(3)})`;
+        ctx.lineWidth = warn ? 2.4 : 1.4;
         ctx.setLineDash([6, 6]);
         ctx.beginPath();
         ctx.arc(0, 0, wp.radius, 0, Math.PI * 2);
         ctx.stroke();
+        ctx.restore();
+
+        if (warn) {
+          ctx.strokeStyle = `rgba(255, 110, 74, ${(0.3 + warnPulse * 0.55).toFixed(3)})`;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(0, 0, wp.radius + 8 + warnPulse * 8, 0, Math.PI * 2);
+          ctx.stroke();
+        }
       }
       ctx.restore();
     }
