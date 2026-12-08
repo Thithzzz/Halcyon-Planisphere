@@ -272,6 +272,8 @@
   const splashParticles = [];
   const skyPortals = [];
   const starlightParticles = [];
+  const kelpFronds = [];
+  const planktonMotes = [];
   let rippleSpawnCooldown = 0;
   let dustSpawnCooldown = 0;
   let trailSpawnCooldown = 0;
@@ -827,6 +829,51 @@
     splashParticles.length = 0;
     skyPortals.length = 0;
     starlightParticles.length = 0;
+    initAmbientDetails();
+  }
+
+  function initAmbientDetails() {
+    kelpFronds.length = 0;
+    planktonMotes.length = 0;
+
+    for (const stack of seaStacks) {
+      for (let i = 0; i < 4; i++) {
+        const ang = (i / 4) * Math.PI * 2 + 0.4;
+        kelpFronds.push({
+          x: stack.x + Math.cos(ang) * (stack.radius - 2),
+          y: stack.y + Math.sin(ang) * (stack.radius - 2),
+          baseAngle: ang,
+          length: 16 + (i % 2) * 8,
+          phase: i * 1.3 + stack.x * 0.02,
+        });
+      }
+    }
+
+    for (const wall of coveWalls) {
+      if (wall.kind === "perimeter") continue;
+      for (let i = 0; i < 3; i++) {
+        const side = i % 2 === 0 ? -1 : 1;
+        kelpFronds.push({
+          x: side < 0 ? wall.x : wall.x + wall.w,
+          y: wall.y + ((i + 0.5) / 3) * wall.h,
+          baseAngle: side < 0 ? Math.PI : 0,
+          length: 15 + (i % 2) * 6,
+          phase: wall.x * 0.03 + i * 1.7,
+        });
+      }
+    }
+
+    for (let i = 0; i < 38; i++) {
+      planktonMotes.push({
+        x: 34 + Math.random() * (CANVAS_WIDTH - 68),
+        y: 58 + Math.random() * (CANVAS_HEIGHT - 92),
+        vx: (Math.random() - 0.5) * 14,
+        vy: (Math.random() - 0.5) * 14,
+        r: 1.1 + Math.random() * 1.6,
+        phase: Math.random() * Math.PI * 2,
+        hue: i % 3 === 0 ? "mint" : "cyan",
+      });
+    }
   }
 
   const FRICTION_PROFILES = {
@@ -1697,6 +1744,18 @@
     }
   }
 
+  function updateAmbientDetails(dt) {
+    for (const m of planktonMotes) {
+      const eddy = getEddyForceAt(m.x, m.y);
+      m.x += (m.vx + eddy.fx * 0.09) * dt;
+      m.y += (m.vy + eddy.fy * 0.09) * dt;
+      if (m.x < 28) m.x = CANVAS_WIDTH - 28;
+      if (m.x > CANVAS_WIDTH - 28) m.x = 28;
+      if (m.y < 52) m.y = CANVAS_HEIGHT - 28;
+      if (m.y > CANVAS_HEIGHT - 28) m.y = 52;
+    }
+  }
+
   function update(dt) {
     gameState.elapsedTime += dt;
     if (gameState.mode === "playing") {
@@ -1706,6 +1765,7 @@
     updatePlayer(dt);
     updateRigs(dt);
     updateSkyPortals(dt);
+    updateAmbientDetails(dt);
     evaluateSoftLock(dt);
 
     if (hudModeEl) {
@@ -1748,9 +1808,9 @@
     ctx.fillStyle = waterGrad;
     ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
 
-    // Subtle ambient coastal water caustic rings
+    // Layered ambient coastal water caustics
     ctx.save();
-    ctx.strokeStyle = "rgba(116, 198, 224, 0.05)";
+    ctx.strokeStyle = "rgba(116, 198, 224, 0.055)";
     ctx.lineWidth = 1.25;
     for (let i = 0; i < 6; i++) {
       const waveOffset = Math.sin(gameState.elapsedTime * 0.7 + i * 1.1) * 8;
@@ -1766,7 +1826,63 @@
       );
       ctx.stroke();
     }
+
+    // Secondary drifting caustic lattice waves
+    ctx.strokeStyle = "rgba(148, 232, 248, 0.035)";
+    ctx.lineWidth = 1.6;
+    for (let row = 0; row < 5; row++) {
+      const baseY = 90 + row * 105;
+      ctx.beginPath();
+      for (let x = 24; x <= CANVAS_WIDTH - 24; x += 36) {
+        const y =
+          baseY +
+          Math.sin(x * 0.016 + gameState.elapsedTime * 0.9 + row) * 12 +
+          Math.cos(x * 0.008 - gameState.elapsedTime * 0.5) * 6;
+        if (x === 24) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+    }
     ctx.restore();
+  }
+
+  function renderAmbientFloraAndPlankton(ctx) {
+    // Swaying kelp fronds along reefs & sea-stacks
+    ctx.save();
+    for (const k of kelpFronds) {
+      const sway = Math.sin(gameState.elapsedTime * 1.85 + k.phase) * 0.36;
+      const tipAngle = k.baseAngle + sway;
+      const midX = k.x + Math.cos(k.baseAngle + sway * 0.4) * (k.length * 0.55);
+      const midY = k.y + Math.sin(k.baseAngle + sway * 0.4) * (k.length * 0.55);
+      const tipX = k.x + Math.cos(tipAngle) * k.length;
+      const tipY = k.y + Math.sin(tipAngle) * k.length;
+
+      ctx.strokeStyle = "rgba(62, 148, 122, 0.62)";
+      ctx.lineWidth = 3.2;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(k.x, k.y);
+      ctx.quadraticCurveTo(midX, midY, tipX, tipY);
+      ctx.stroke();
+
+      ctx.fillStyle = "rgba(104, 210, 168, 0.48)";
+      ctx.beginPath();
+      ctx.arc(tipX, tipY, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // Drifting bioluminescent plankton motes
+    for (const m of planktonMotes) {
+      const glow = 0.35 + 0.55 * (0.5 + 0.5 * Math.sin(gameState.elapsedTime * 2.6 + m.phase));
+      ctx.fillStyle =
+        m.hue === "mint"
+          ? `rgba(128, 255, 206, ${glow.toFixed(3)})`
+          : `rgba(116, 238, 255, ${glow.toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
 
   function renderTideShoreline(ctx) {
@@ -2520,6 +2636,26 @@
   }
 
   function renderSkyPortals(ctx) {
+    // Constellation lines connecting opened Sky Portals across the cove
+    if (skyPortals.length >= 2) {
+      ctx.save();
+      for (let i = 0; i < skyPortals.length - 1; i++) {
+        const a = skyPortals[i];
+        const b = skyPortals[i + 1];
+        const lineGrad = ctx.createLinearGradient(a.x, a.y, b.x, b.y);
+        lineGrad.addColorStop(0, "rgba(255, 226, 138, 0.45)");
+        lineGrad.addColorStop(0.5, "rgba(138, 242, 255, 0.58)");
+        lineGrad.addColorStop(1, "rgba(255, 226, 138, 0.45)");
+        ctx.strokeStyle = lineGrad;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
     // Draw one-way starlight warp conduits from opened portals
     const activeWarp = getActiveWarpPortal();
     for (const portal of skyPortals) {
@@ -3058,6 +3194,7 @@
     renderTideShoreline(ctx);
     renderEddyZones(ctx);
     renderTideBlockers(ctx);
+    renderAmbientFloraAndPlankton(ctx);
     renderCoveObstacles(ctx);
     renderRigs(ctx);
     renderFrictionEffects(ctx);
